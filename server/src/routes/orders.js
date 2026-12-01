@@ -9,6 +9,7 @@ import {
   getUserOrders,
   processPayuCallback,
 } from "../services/orderService.js";
+import { getPayuReturnOrigin } from "../services/payuService.js";
 
 const router = express.Router();
 
@@ -21,28 +22,18 @@ const redirectPayuCallback = async (res, callbackFields) => {
     result = { status: "pending" };
   }
 
-  const configuredFrontendUrl =
-    process.env.NODE_ENV === "production"
-      ? process.env.FRONTEND_URL || "https://arainas.com"
-      : "http://localhost:5173";
   const fallbackFrontendUrl =
     process.env.NODE_ENV === "production"
       ? "https://arainas.com"
       : "http://localhost:5173";
   let frontendUrl;
   try {
-    const baseUrl = new URL(configuredFrontendUrl);
-    if (
-      !["http:", "https:"].includes(baseUrl.protocol) ||
-      (process.env.NODE_ENV === "production" && baseUrl.protocol !== "https:") ||
-      baseUrl.username ||
-      baseUrl.password
-    ) {
-      throw new Error("Unsupported frontend URL protocol");
-    }
-    frontendUrl = new URL("/portal/orders", baseUrl);
-  } catch {
-    console.error("Invalid FRONTEND_URL; redirecting to the configured site origin.");
+    frontendUrl = new URL(
+      "/portal/orders",
+      getPayuReturnOrigin(result?.returnOrigin),
+    );
+  } catch (error) {
+    console.error("Invalid payment return origin; using the default site origin.", error);
     frontendUrl = new URL("/portal/orders", fallbackFrontendUrl);
   }
 
@@ -127,7 +118,11 @@ router.get("/", async (req, res) => {
 
 router.post("/", async (req, res) => {
   try {
-    const checkout = await createPayuCheckoutForUser(req.userId, req.body);
+    const checkout = await createPayuCheckoutForUser(
+      req.userId,
+      req.body,
+      req.get("origin"),
+    );
     res.status(201).json({
       success: true,
       data: checkout,

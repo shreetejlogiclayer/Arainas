@@ -14,6 +14,58 @@ const configurationError = (message) => {
 export const isPayuEnabled = () =>
   (process.env.PAYMENT_PROVIDER || "none").trim().toLowerCase() === "payu";
 
+export const getPayuReturnOrigin = (candidate) => {
+  const isProduction = process.env.NODE_ENV === "production";
+  let frontendUrl;
+  try {
+    frontendUrl = new URL(
+      process.env.FRONTEND_URL?.trim() ||
+        (isProduction ? "https://arainas.com" : "http://localhost:5173"),
+    );
+  } catch {
+    throw configurationError("FRONTEND_URL must be a valid URL.");
+  }
+  if (
+    !["http:", "https:"].includes(frontendUrl.protocol) ||
+    (isProduction && frontendUrl.protocol !== "https:") ||
+    frontendUrl.username ||
+    frontendUrl.password
+  ) {
+    throw configurationError("FRONTEND_URL must use a supported secure origin.");
+  }
+
+  const allowedOrigins = new Set([frontendUrl.origin]);
+  if (frontendUrl.hostname === "arainas.com") {
+    allowedOrigins.add(`${frontendUrl.protocol}//www.arainas.com`);
+  } else if (frontendUrl.hostname === "www.arainas.com") {
+    allowedOrigins.add(`${frontendUrl.protocol}//arainas.com`);
+  }
+
+  if (!candidate) return frontendUrl.origin;
+
+  let requestedUrl;
+  try {
+    requestedUrl = new URL(candidate);
+  } catch {
+    const error = new Error("Payment return origin is invalid.");
+    error.status = 400;
+    throw error;
+  }
+  if (
+    requestedUrl.pathname !== "/" ||
+    requestedUrl.search ||
+    requestedUrl.hash ||
+    requestedUrl.username ||
+    requestedUrl.password ||
+    !allowedOrigins.has(requestedUrl.origin)
+  ) {
+    const error = new Error("Payment return origin is not allowed.");
+    error.status = 400;
+    throw error;
+  }
+  return requestedUrl.origin;
+};
+
 export const getPayuSettings = () => {
   const key = process.env.PAYU_KEY?.trim();
   const salt = process.env.PAYU_SALT?.trim();
@@ -90,7 +142,7 @@ export const createPayuCheckout = (order, transactionId) => {
     surl: settings.callbackUrl,
     furl: settings.callbackUrl,
     udf1: order.id,
-    udf2: "",
+    udf2: order.returnOrigin || "",
     udf3: "",
     udf4: "",
     udf5: "",
@@ -172,6 +224,7 @@ export const verifyPayuCallback = (fields) => {
     fields.key !== settings.key ||
     typeof fields.txnid !== "string" ||
     typeof fields.udf1 !== "string" ||
+    (fields.udf2 !== undefined && typeof fields.udf2 !== "string") ||
     !["status", "amount", "email", "firstname", "productinfo"].every(
       (field) => typeof fields[field] === "string",
     ) ||
@@ -184,6 +237,7 @@ export const verifyPayuCallback = (fields) => {
     transactionId: fields.txnid,
     orderId: fields.udf1,
     amount: fields.amount,
+    returnOrigin: fields.udf2 || "",
   };
 };
 

@@ -152,6 +152,7 @@ const addressFieldSpecs = [
 
 const OrdersPage = () => {
   const paymentStatus = new URLSearchParams(window.location.search).get("payment");
+  const paymentOrderNumber = new URLSearchParams(window.location.search).get("order");
   const paymentReturnReady = useRef(!paymentStatus);
   const paymentReturnNavigationStarted = useRef(false);
   const [activeTab, setActiveTab] = useState(
@@ -1322,16 +1323,31 @@ const OrdersPage = () => {
             {orders.length ? (
               orders.map((order) => {
                 const item = order.items?.[0];
+                const isNewlyPlacedOrder =
+                  paymentStatus === "success" &&
+                  order.paymentStatus === "success" &&
+                  order.orderNumber === paymentOrderNumber;
                 return (
                   <article
                     key={order.id}
-                    className="rounded-2xl border border-araina-pink/10 bg-white p-5 shadow-sm sm:p-6"
+                    className={`rounded-2xl border bg-white p-5 shadow-sm sm:p-6 ${
+                      isNewlyPlacedOrder
+                        ? "border-2 border-araina-pink/40 bg-araina-pink/5 shadow-md shadow-araina-pink/10"
+                        : "border-araina-pink/10"
+                    }`}
                   >
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div>
-                        <p className="text-xs font-semibold uppercase tracking-wider text-araina-pink">
-                          Order #{order.orderNumber}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-xs font-semibold uppercase tracking-wider text-araina-pink">
+                            Order #{order.orderNumber}
+                          </p>
+                          {isNewlyPlacedOrder && (
+                            <span className="rounded-full bg-araina-pink/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-araina-pink">
+                              Just placed
+                            </span>
+                          )}
+                        </div>
                         <p className="mt-1 text-xs text-araina-black/50">
                           {formatDateTime(order.createdAt)}
                         </p>

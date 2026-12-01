@@ -8,6 +8,7 @@ import { calculateCouponDiscount } from "../utils/crypto.js";
 import {
   amountToPaise,
   createPayuCheckout,
+  getPayuReturnOrigin,
   isPayuEnabled,
   verifyPayuCallback,
   verifyPayuTransaction,
@@ -675,12 +676,13 @@ const markPayuAttemptFailed = async (attemptId) =>
     }
   });
 
-export const createPayuCheckoutForUser = async (userId, input) => {
+export const createPayuCheckoutForUser = async (userId, input, requestOrigin) => {
   if (!isPayuEnabled()) {
     const error = new Error("PayU checkout is not enabled.");
     error.status = 503;
     throw error;
   }
+  const returnOrigin = getPayuReturnOrigin(requestOrigin);
   await releaseExpiredPayuCouponReservations();
   await refreshReferralCouponsForOrder(userId);
   const {
@@ -730,6 +732,7 @@ export const createPayuCheckoutForUser = async (userId, input) => {
   const checkoutData = {
     orderedByName: user.profile.fullName.trim(),
     orderedByMobile: cleanPhone(user.mobile),
+    returnOrigin,
     recipientType,
     deliveryMethod,
     deliveryRecipientName: recipient.name,
@@ -752,9 +755,14 @@ export const createPayuCheckoutForUser = async (userId, input) => {
     },
   };
   const payuCheckout = createPayuCheckout(
-    { id: attemptId, total, orderedByName: checkoutData.orderedByName,
+    {
+      id: attemptId,
+      total,
+      orderedByName: checkoutData.orderedByName,
       orderedByMobile: checkoutData.orderedByMobile,
-      items: [{ product: product.name }] },
+      returnOrigin,
+      items: [{ product: product.name }],
+    },
     transactionId,
   );
 
@@ -793,6 +801,11 @@ export const createPayuCheckoutForUser = async (userId, input) => {
 export const processPayuCallback = async (callbackFields) => {
   const callback = verifyPayuCallback(callbackFields);
   if (!callback) return { status: "verification_failed" };
+  const withReturnOrigin = (status, details = {}) => ({
+    status,
+    returnOrigin: callback.returnOrigin,
+    ...details,
+  });
 
   const attempt = await prisma.paymentAttempt.findUnique({
     where: { id: callback.orderId },
@@ -802,19 +815,19 @@ export const processPayuCallback = async (callbackFields) => {
       attempt.transactionId !== callback.transactionId ||
       amountToPaise(callback.amount) !== attempt.amount * 100
     ) {
-      return { status: "verification_failed" };
+      return withReturnOrigin("verification_failed");
     }
     if (attempt.status === "success") {
       const order = await prisma.order.findUnique({
         where: { id: attempt.id },
         select: { orderNumber: true },
       });
-      return { status: "success", orderNumber: order?.orderNumber };
+      return withReturnOrigin("success", { orderNumber: order?.orderNumber });
     }
-    if (attempt.status === "failed") return { status: "failed" };
+    if (attempt.status === "failed") return withReturnOrigin("failed");
 
     const verification = await verifyPayuTransaction(callback.transactionId);
-    if (!verification.verified) return { status: "pending" };
+    if (!verification.verified) return withReturnOrigin("pending");
     if (
       verification.status === "success" &&
       amountToPaise(String(verification.amount)) === attempt.amount * 100
@@ -834,13 +847,13 @@ export const processPayuCallback = async (callbackFields) => {
           });
         }
       }
-      return { status: "success", orderNumber: order.orderNumber };
+      return withReturnOrigin("success", { orderNumber: order.orderNumber });
     }
     if (failedPayuStatuses.has(verification.status)) {
       await markPayuAttemptFailed(attempt.id);
-      return { status: "failed" };
+      return withReturnOrigin("failed");
     }
-    return { status: "pending" };
+    return withReturnOrigin("pending");
   }
 
   // Process callbacks for orders created by the earlier PayU integration.
@@ -855,15 +868,15 @@ export const processPayuCallback = async (callbackFields) => {
     order.payment.transactionId !== callback.transactionId ||
     amountToPaise(callback.amount) !== order.payment.amount * 100
   ) {
-    return { status: "verification_failed" };
+    return withReturnOrigin("verification_failed");
   }
 
   if (order.paymentStatus === "success") {
-    return { status: "success", orderNumber: order.orderNumber };
+    return withReturnOrigin("success", { orderNumber: order.orderNumber });
   }
 
   const verification = await verifyPayuTransaction(callback.transactionId);
-  if (!verification.verified) return { status: "pending" };
+  if (!verification.verified) return withReturnOrigin("pending");
 
   if (
     verification.status === "success" &&
@@ -882,7 +895,7 @@ export const processPayuCallback = async (callbackFields) => {
         responseCode: error?.responseCode,
       });
     }
-    return { status: "success", orderNumber: order.orderNumber };
+    return withReturnOrigin("success", { orderNumber: order.orderNumber });
   }
 
   if (failedPayuStatuses.has(verification.status)) {
@@ -891,10 +904,10 @@ export const processPayuCallback = async (callbackFields) => {
       transactionId: callback.transactionId,
     });
     await prisma.order.delete({ where: { id: order.id } });
-    return { status: "failed", orderNumber: order.orderNumber };
+    return withReturnOrigin("failed", { orderNumber: order.orderNumber });
   }
 
-  return { status: "pending", orderNumber: order.orderNumber };
+  return withReturnOrigin("pending", { orderNumber: order.orderNumber });
 };
 
 export const updateOrderPaymentStatus = async (
