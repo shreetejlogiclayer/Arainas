@@ -1124,7 +1124,7 @@ const OrdersPage = () => {
                     )}
                     <p className="flex justify-between text-sm">
                       <span className="text-araina-black/60">
-                        Subtotal ({selectedTier?.boxes || 0} ×{" "}
+                        Subtotal before discount ({selectedTier?.boxes || 0} ×{" "}
                         {formatCurrency(selectedTier?.pricePerBox || 0)} per
                         Mega Box)
                       </span>
@@ -1139,7 +1139,7 @@ const OrdersPage = () => {
                       </p>
                     )}
                     <p className="flex justify-between border-t border-araina-pink/15 pt-3">
-                      <span className="font-bold">Total</span>
+                      <span className="font-bold">Total after discount</span>
                       <span className="text-xl font-bold text-araina-pink">
                         {formatCurrency(total)}
                       </span>
@@ -1159,7 +1159,7 @@ const OrdersPage = () => {
                   <div className="flex items-center justify-between gap-4 sm:justify-start">
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-araina-black/50">
-                        Order total
+                        Amount to pay
                       </p>
                       <p className="mt-0.5 text-2xl font-bold tracking-tight text-araina-pink">
                         {formatCurrency(total)}

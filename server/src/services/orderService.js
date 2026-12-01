@@ -1,5 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { prisma } from "./authService.js";
+import {
+  prisma,
+  refreshReferralCouponsForOrder,
+} from "./authService.js";
 import { cleanPhone, isValidIndianPhone } from "../utils/validators.js";
 import { calculateCouponDiscount } from "../utils/crypto.js";
 import {
@@ -35,6 +38,16 @@ const failedPayuStatuses = new Set([
   "dropped",
   "bounced",
 ]);
+const refreshReferralRewards = async (userId) => {
+  try {
+    await refreshReferralCouponsForOrder(userId);
+  } catch (error) {
+    console.error("Could not refresh referral coupons after order payment:", {
+      userId,
+      code: error?.code,
+    });
+  }
+};
 const defaultProduct = {
   name: "Araina Sanitary Pads",
   description: "Premium sanitary pads designed with women's health in focus",
@@ -177,6 +190,7 @@ export const getOrderCatalog = async () => {
 
 export const getAvailableCoupons = async (userId) => {
   await releaseExpiredPayuCouponReservations();
+  await refreshReferralCouponsForOrder(userId);
   return prisma.coupon.findMany({
     where: {
       userId,
@@ -566,8 +580,8 @@ const releaseExpiredPayuCouponReservations = async () => {
   });
 };
 
-const createPayuOrderFromAttempt = async (attempt, transactionId) =>
-  prisma.$transaction(async (transaction) => {
+const createPayuOrderFromAttempt = async (attempt, transactionId) => {
+  const result = await prisma.$transaction(async (transaction) => {
     const currentAttempt = await transaction.paymentAttempt.findUnique({
       where: { id: attempt.id },
     });
@@ -632,6 +646,11 @@ const createPayuOrderFromAttempt = async (attempt, transactionId) =>
     });
     return { order: serializeOrder(order), created: true };
   });
+  if (result.created) {
+    await refreshReferralRewards(attempt.userId);
+  }
+  return result;
+};
 
 const markPayuAttemptFailed = async (attemptId) =>
   prisma.$transaction(async (transaction) => {
@@ -663,6 +682,7 @@ export const createPayuCheckoutForUser = async (userId, input) => {
     throw error;
   }
   await releaseExpiredPayuCouponReservations();
+  await refreshReferralCouponsForOrder(userId);
   const {
     recipientType,
     couponId,
@@ -886,7 +906,8 @@ export const updateOrderPaymentStatus = async (
     throw new Error("Select a valid payment status");
   }
 
-  return prisma.$transaction(async (transaction) => {
+  let paidUserId;
+  const order = await prisma.$transaction(async (transaction) => {
     const existingOrder = await transaction.order.findUnique({
       where: { id: orderId },
       select: {
@@ -898,6 +919,7 @@ export const updateOrderPaymentStatus = async (
       },
     });
     if (!existingOrder) throw new Error("Order not found");
+    paidUserId = existingOrder.userId;
     if (existingOrder.paymentStatus === "success") {
       if (paymentStatus !== "success") {
         throw new Error("A successful payment cannot be changed");
@@ -1012,6 +1034,10 @@ export const updateOrderPaymentStatus = async (
     });
     return serializeOrder(order);
   });
+  if (paymentStatus === "success") {
+    await refreshReferralRewards(paidUserId);
+  }
+  return order;
 };
 
 export const getUserOrders = async (userId) => {

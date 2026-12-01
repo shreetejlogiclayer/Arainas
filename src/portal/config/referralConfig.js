@@ -5,12 +5,12 @@
  * HOW TO CHANGE REFERRAL SETTINGS:
  * ========================================
  *
- * 1. REFERRALS REQUIRED FOR COUPON:
+ * 1. QUALIFYING REFERRALS REQUIRED FOR COUPON:
  *    Edit REFERRALS_REQUIRED_FOR_COUPON
- *    Default: 5 (user gets 1 coupon after 5 successful referrals)
+ *    Default: 2 (each referred user must complete a qualifying order)
  *
  * 2. COUPON DISCOUNT TYPE:
- *    Change between "flat" (₹100 off) or "percentage" (10% off)
+ *    Change between "flat" (₹400 off) or "percentage" (10% off)
  *
  * 3. COUPON DISCOUNT VALUE:
  *    Edit DISCOUNT_VALUE
@@ -24,28 +24,28 @@
  */
 
 export const REFERRAL_CONFIG = {
-  // After how many successful referrals does user get a coupon?
-  referralsRequiredForCoupon: 5,
+  // After how many referred users complete a qualifying order?
+  referralsRequiredForCoupon: 2,
 
   // Description for UI display
   referralDescription:
-    "Invite your friends to Araina and earn coupons. Get a coupon for every 5 successful referrals.",
+    "Refer two friends who each complete a ₹3,000+ order, after you complete a ₹3,000+ order, to earn ₹400 off.",
 
   // Coupon earned after reaching the referral threshold
   couponRewardDescription:
-    "Referral Reward Coupon - Earn this after every 5 successful referrals",
+    "₹400 referral reward after every two qualifying referrals",
 };
 
 export const COUPON_CONFIG = {
   // Discount type: "flat" or "percentage"
-  // "flat": Fixed amount off (e.g., ₹100 off)
+  // "flat": Fixed amount off (e.g., ₹400 off)
   // "percentage": Percentage discount (e.g., 10% off)
   discountType: "flat", // or "percentage"
 
   // Discount value
-  // If discountType is "flat": value in rupees (e.g., 100)
+  // If discountType is "flat": value in rupees (e.g., 400)
   // If discountType is "percentage": value in percent (e.g., 10)
-  discountValue: 100,
+  discountValue: 400,
 
   // Coupon expiry in days (0 = never expires)
   expiryDays: 0,

@@ -559,28 +559,112 @@ export const deleteUserAddress = async (userId, addressId) =>
     }
   });
 
-const issueReferralCoupons = async (transaction, referrerUserId) => {
-  const completedReferrals = await transaction.referral.count({
-    where: { referrerUserId, status: "completed" },
-  });
-  const earnedCoupons = Math.floor(completedReferrals / 5);
+const REFERRALS_REQUIRED_FOR_COUPON = 2;
+const REFERRAL_ORDER_MINIMUM = 3000;
+const REFERRAL_COUPON_VALUE = 400;
 
-  for (let milestone = 1; milestone <= earnedCoupons; milestone += 1) {
-    const code = `REF-${createHash("sha256")
-      .update(`${referrerUserId}:${milestone}`)
-      .digest("hex")
-      .slice(0, 16)
-      .toUpperCase()}`;
+const getReferralCouponCode = (referrerUserId, milestone) =>
+  `REF-${createHash("sha256")
+    .update(`${referrerUserId}:${milestone}`)
+    .digest("hex")
+    .slice(0, 16)
+    .toUpperCase()}`;
+
+const issueReferralCoupons = async (transaction, referrerUserId) => {
+  const referrals = await transaction.referral.findMany({
+    where: { referrerUserId, status: "completed" },
+    select: { referredUserId: true },
+  });
+  const referredUserIds = referrals.map(({ referredUserId }) => referredUserId);
+  const qualifyingOrders = referredUserIds.length
+    ? await transaction.order.findMany({
+        where: {
+          userId: { in: referredUserIds },
+          paymentStatus: "success",
+          total: { gte: REFERRAL_ORDER_MINIMUM },
+        },
+        select: { userId: true },
+        distinct: ["userId"],
+      })
+    : [];
+  const qualifiedReferredUserIds = new Set(
+    qualifyingOrders.map(({ userId }) => userId),
+  );
+  const qualifiedReferrals = referrals.filter(({ referredUserId }) =>
+    qualifiedReferredUserIds.has(referredUserId),
+  ).length;
+  const qualifyingOrder = await transaction.order.findFirst({
+    where: {
+      userId: referrerUserId,
+      paymentStatus: "success",
+      total: { gte: REFERRAL_ORDER_MINIMUM },
+    },
+    select: { id: true },
+  });
+  const earnedCoupons = qualifyingOrder
+    ? Math.floor(qualifiedReferrals / REFERRALS_REQUIRED_FOR_COUPON)
+    : 0;
+  const earnedCouponCodes = Array.from({ length: earnedCoupons }, (_, index) =>
+    getReferralCouponCode(referrerUserId, index + 1),
+  );
+
+  if (earnedCouponCodes.length) {
     await transaction.coupon.createMany({
-      data: [{
+      data: earnedCouponCodes.map((code) => ({
         userId: referrerUserId,
         code,
-        discountType: "percentage",
-        discountValue: 10,
+        discountType: "flat",
+        discountValue: REFERRAL_COUPON_VALUE,
         source: "referral",
-      }],
+      })),
       skipDuplicates: true,
     });
+    await transaction.coupon.updateMany({
+      where: {
+        userId: referrerUserId,
+        code: { in: earnedCouponCodes },
+        source: "referral",
+        status: { in: ["available", "expired"] },
+        orderId: null,
+        usedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+      data: {
+        status: "available",
+        discountType: "flat",
+        discountValue: REFERRAL_COUPON_VALUE,
+      },
+    });
+  }
+
+  await transaction.coupon.updateMany({
+    where: {
+      userId: referrerUserId,
+      source: "referral",
+      status: "available",
+      orderId: null,
+      ...(earnedCouponCodes.length
+        ? { code: { notIn: earnedCouponCodes } }
+        : {}),
+    },
+    data: { status: "expired" },
+  });
+
+  return {
+    hasQualifyingOrder: Boolean(qualifyingOrder),
+    qualifiedReferrals,
+    qualifiedReferredUserIds,
+  };
+};
+
+export const refreshReferralCouponsForOrder = async (userId) => {
+  const referral = await prisma.referral.findFirst({
+    where: { referredUserId: userId },
+    select: { referrerUserId: true },
+  });
+  await issueReferralCoupons(prisma, userId);
+  if (referral) {
+    await issueReferralCoupons(prisma, referral.referrerUserId);
   }
 };
 
@@ -588,7 +672,11 @@ const issueReferralCoupons = async (transaction, referrerUserId) => {
  * Get user's referral info
  */
 export const getUserReferralInfo = async (userId) => {
-  await issueReferralCoupons(prisma, userId);
+  const {
+    hasQualifyingOrder,
+    qualifiedReferrals,
+    qualifiedReferredUserIds,
+  } = await issueReferralCoupons(prisma, userId);
   const profile = await prisma.profile.findUnique({
     where: { userId },
   });
@@ -624,16 +712,24 @@ export const getUserReferralInfo = async (userId) => {
   const completedReferrals = referrals.filter(
     (referral) => referral.status === "completed",
   ).length;
-  const referralsRequiredForCoupon = 5;
-  const referralsToNextCoupon = Math.max(
-    0,
-    referralsRequiredForCoupon - (completedReferrals % referralsRequiredForCoupon),
-  );
+  const referralsInCurrentMilestone =
+    qualifiedReferrals % REFERRALS_REQUIRED_FOR_COUPON;
+  let referralsToNextCoupon =
+    REFERRALS_REQUIRED_FOR_COUPON - referralsInCurrentMilestone;
+  if (
+    referralsInCurrentMilestone === 0 &&
+    qualifiedReferrals > 0 &&
+    !hasQualifyingOrder
+  ) {
+    referralsToNextCoupon = 0;
+  }
 
   return {
     referralCode: profile.referralCode,
     totalReferrals: referrals.length,
     completedReferrals,
+    qualifiedReferrals,
+    hasQualifyingOrder,
     referralsToNextCoupon,
     availableCoupons: coupons.length,
     receivedReferral,
@@ -643,6 +739,9 @@ export const getUserReferralInfo = async (userId) => {
       status: referral.status,
       createdAt: referral.createdAt,
       completedAt: referral.completedAt,
+      qualifyingOrderCompleted: qualifiedReferredUserIds.has(
+        referral.referredUserId,
+      ),
     })),
   };
 };
