@@ -16,7 +16,7 @@ import { requestPortalJson } from "../../utils/portalApi";
  * - Loading state
  * - Links to registration and forgot password
  */
-const LoginPage = () => {
+const LoginPage = ({ onAuthenticated }) => {
   const navigate = useNavigate();
 
   // Form state
@@ -69,6 +69,7 @@ const LoginPage = () => {
       localStorage.setItem("authToken", "session");
       localStorage.setItem("userMobile", user.mobile || mobile);
       localStorage.removeItem("userEmail");
+      onAuthenticated?.();
       navigate(
         user.profile?.fullName?.trim() &&
           user.profile?.address?.id

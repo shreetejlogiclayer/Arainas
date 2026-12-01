@@ -252,7 +252,12 @@ function App() {
           {/* ==================== PORTAL ROUTES ==================== */}
           {/* Authentication Routes (No Protection) */}
           <Route path="/portal" element={<AuthOptionsPage />} />
-          <Route path="/portal/login" element={<LoginPage />} />
+          <Route
+            path="/portal/login"
+            element={
+              <LoginPage onAuthenticated={() => setIsAuthenticated(true)} />
+            }
+          />
           <Route path="/portal/register" element={<RegisterPage />} />
           <Route
             path="/portal/forgot-password"
