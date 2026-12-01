@@ -244,7 +244,14 @@ const ProfileForm = ({ mode = "create", children }) => {
 
   const renderField = (
     name,
-    { optional = false, autoComplete, type = "text", inputMode, maxLength } = {},
+    {
+      optional = false,
+      autoComplete,
+      type = "text",
+      inputMode,
+      maxLength,
+      readOnly = false,
+    } = {},
   ) => (
     <div className="min-w-0">
       <label
@@ -274,6 +281,7 @@ const ProfileForm = ({ mode = "create", children }) => {
         }
         aria-invalid={Boolean(fieldErrors[name])}
         aria-describedby={fieldErrors[name] ? `${name}-error` : undefined}
+        readOnly={readOnly}
         className={`${fieldClassName} ${
           fieldErrors[name] ? "border-red-300 bg-red-50" : ""
         }`}
@@ -284,7 +292,7 @@ const ProfileForm = ({ mode = "create", children }) => {
           {fieldErrors[name]}
         </p>
       )}
-      {name === "referredByCode" && (
+      {name === "referredByCode" && !readOnly && (
         <p className="mt-1.5 text-xs text-araina-black/55">
           Referral rewards are applied when you save your profile.
         </p>
@@ -406,9 +414,14 @@ const ProfileForm = ({ mode = "create", children }) => {
                       inputMode: "tel",
                       type: "tel",
                     })}
-                    {renderField("referredByCode", {
-                      optional: true,
-                    })}
+                    {!isEditing &&
+                      renderField("referredByCode", { optional: true })}
+                    {isEditing &&
+                      form.referredByCode &&
+                      renderField("referredByCode", {
+                        optional: true,
+                        readOnly: true,
+                      })}
                   </div>
                 </section>
 
