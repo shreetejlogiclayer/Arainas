@@ -1122,16 +1122,18 @@ const OrdersPage = () => {
                         </select>
                       </label>
                     )}
-                    <p className="flex justify-between text-sm">
-                      <span className="text-araina-black/60">
-                        Subtotal before discount ({selectedTier?.boxes || 0} ×{" "}
-                        {formatCurrency(selectedTier?.pricePerBox || 0)} per
-                        Mega Box)
-                      </span>
-                      <span className="font-semibold">
-                        {formatCurrency(subtotal)}
-                      </span>
-                    </p>
+                    {discount > 0 && (
+                      <p className="flex justify-between text-sm">
+                        <span className="text-araina-black/60">
+                          Subtotal before discount ({selectedTier?.boxes || 0} ×{" "}
+                          {formatCurrency(selectedTier?.pricePerBox || 0)} per
+                          Mega Box)
+                        </span>
+                        <span className="font-semibold">
+                          {formatCurrency(subtotal)}
+                        </span>
+                      </p>
+                    )}
                     {discount > 0 && (
                       <p className="flex justify-between text-sm text-green-700">
                         <span>Coupon discount</span>
