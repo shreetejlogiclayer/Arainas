@@ -14,7 +14,10 @@ import {
   verifyPayuTransaction,
 } from "./payuService.js";
 import { deletePaymentProof, savePaymentProof } from "./paymentProofService.js";
-import { sendPayuOrderEmail, sendQrOrderEmail } from "./orderEmailService.js";
+import {
+  sendOrderConfirmationEmail,
+  sendQrOrderEmail,
+} from "./orderEmailService.js";
 
 const addressFields = [
   "houseNumber",
@@ -852,7 +855,7 @@ export const processPayuCallback = async (callbackFields) => {
       );
       if (created) {
         try {
-          await sendPayuOrderEmail(order);
+          await sendOrderConfirmationEmail(order);
         } catch (error) {
           console.error("Could not email paid PayU order:", {
             orderNumber: order.orderNumber,
@@ -896,19 +899,10 @@ export const processPayuCallback = async (callbackFields) => {
     verification.status === "success" &&
     amountToPaise(String(verification.amount)) === order.payment.amount * 100
   ) {
-    const paidOrder = await updateOrderPaymentStatus(order.id, "success", {
+    await updateOrderPaymentStatus(order.id, "success", {
       status: "success",
       transactionId: callback.transactionId,
     });
-    try {
-      await sendPayuOrderEmail(paidOrder);
-    } catch (error) {
-      console.error("Could not email paid PayU order:", {
-        orderNumber: order.orderNumber,
-        code: error?.code,
-        responseCode: error?.responseCode,
-      });
-    }
     return withReturnOrigin("success", { orderNumber: order.orderNumber });
   }
 
@@ -934,6 +928,7 @@ export const updateOrderPaymentStatus = async (
   }
 
   let paidUserId;
+  let wasAlreadySuccessful = false;
   const order = await prisma.$transaction(async (transaction) => {
     const existingOrder = await transaction.order.findUnique({
       where: { id: orderId },
@@ -948,6 +943,7 @@ export const updateOrderPaymentStatus = async (
     if (!existingOrder) throw new Error("Order not found");
     paidUserId = existingOrder.userId;
     if (existingOrder.paymentStatus === "success") {
+      wasAlreadySuccessful = true;
       if (paymentStatus !== "success") {
         throw new Error("A successful payment cannot be changed");
       }
@@ -1063,6 +1059,17 @@ export const updateOrderPaymentStatus = async (
   });
   if (paymentStatus === "success") {
     await refreshReferralRewards(paidUserId);
+    if (!wasAlreadySuccessful) {
+      try {
+        await sendOrderConfirmationEmail(order);
+      } catch (error) {
+        console.error("Could not email confirmed order:", {
+          orderNumber: order.orderNumber,
+          code: error?.code,
+          responseCode: error?.responseCode,
+        });
+      }
+    }
   }
   return order;
 };
