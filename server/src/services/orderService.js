@@ -39,6 +39,10 @@ const failedPayuStatuses = new Set([
   "dropped",
   "bounced",
 ]);
+const getCourierDeliveryCharges = (deliveryMethod, boxes) =>
+  deliveryMethod === "courier" && Number.isInteger(boxes) && boxes >= 1
+    ? boxes * 99
+    : 0;
 const refreshReferralRewards = async (userId) => {
   try {
     await refreshReferralCouponsForOrder(userId);
@@ -121,6 +125,7 @@ const serializeOrder = (order) => ({
   deliveryRecipientName: order.deliveryRecipientName,
   subtotal: order.subtotal,
   discount: order.discount,
+  deliveryCharges: order.deliveryCharges || 0,
   total: order.total,
   couponId: order.couponId,
   orderStatus: order.orderStatus,
@@ -409,6 +414,7 @@ const prepareOrderDetails = async (userId, input) => {
   }
 
   const subtotal = tier.boxes * tier.pricePerBox;
+  const deliveryCharges = getCourierDeliveryCharges(deliveryMethod, tier.boxes);
   return {
     boxes,
     recipientType,
@@ -420,6 +426,7 @@ const prepareOrderDetails = async (userId, input) => {
     recipient,
     address,
     subtotal,
+    deliveryCharges,
   };
 };
 
@@ -440,6 +447,7 @@ export const createOrder = async (userId, input) => {
     recipient,
     address,
     subtotal,
+    deliveryCharges,
   } = await prepareOrderDetails(userId, input);
   const orderId = randomUUID();
   const savedProof = await savePaymentProof(paymentProof);
@@ -470,7 +478,8 @@ export const createOrder = async (userId, input) => {
             ),
           ),
         );
-        if (subtotal - discount <= 0) {
+      const total = subtotal - discount + deliveryCharges;
+        if (total <= 0) {
           throw new Error(
             "QR payment requires an order total greater than zero. Remove the coupon or contact support.",
           );
@@ -502,7 +511,8 @@ export const createOrder = async (userId, input) => {
           deliveryRecipientName: recipient.name,
           subtotal,
           discount,
-          total: subtotal - discount,
+          deliveryCharges,
+          total: subtotal - discount + deliveryCharges,
           couponId: coupon?.id || null,
           paymentStatus: "pending",
           orderStatus: "pending",
@@ -519,7 +529,7 @@ export const createOrder = async (userId, input) => {
             create: {
               provider: "qr_code",
               status: "pending",
-              amount: subtotal - discount,
+              amount: subtotal - discount + deliveryCharges,
               paymentProofKey: savedProof.storageKey,
             },
           },
@@ -625,6 +635,7 @@ const createPayuOrderFromAttempt = async (attempt, transactionId) => {
         deliveryRecipientName: details.deliveryRecipientName,
         subtotal: details.subtotal,
         discount: details.discount,
+        deliveryCharges: details.deliveryCharges || 0,
         total: details.total,
         couponId: details.couponId,
         paymentStatus: "success",
@@ -695,6 +706,7 @@ export const createPayuCheckoutForUser = async (userId, input, requestOrigin) =>
     recipient,
     address,
     subtotal,
+    deliveryCharges,
   } = await prepareOrderDetails(userId, input);
 
   let discount = 0;
@@ -721,14 +733,15 @@ export const createPayuCheckoutForUser = async (userId, input, requestOrigin) =>
         ),
       ),
     );
-    if (subtotal - discount <= 0) {
+    const totalBeforePayment = subtotal - discount + deliveryCharges;
+    if (totalBeforePayment <= 0) {
       throw new Error("PayU checkout requires an order total greater than zero.");
     }
   }
 
   const attemptId = randomUUID();
   const transactionId = `AR${randomBytes(11).toString("hex")}`;
-  const total = subtotal - discount;
+  const total = subtotal - discount + deliveryCharges;
   const checkoutData = {
     orderedByName: user.profile.fullName.trim(),
     orderedByMobile: cleanPhone(user.mobile),
@@ -738,6 +751,7 @@ export const createPayuCheckoutForUser = async (userId, input, requestOrigin) =>
     deliveryRecipientName: recipient.name,
     subtotal,
     discount,
+    deliveryCharges,
     total,
     couponId: couponId || null,
     item: {

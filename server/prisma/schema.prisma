@@ -231,6 +231,7 @@ model Order {
   // Pricing
   subtotal        Int // Amount in rupees
   discount        Int @default(0)
+  deliveryCharges Int @default(0)
   total           Int
   
   // Coupon

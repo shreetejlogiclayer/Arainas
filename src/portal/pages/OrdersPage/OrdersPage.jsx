@@ -90,9 +90,17 @@ const getPaymentMethodLabel = (provider) =>
 const getDeliveryMethodLabel = (method) =>
   method === "hand" ? "By Hand" : "Courier";
 
+const getCourierDeliveryCharges = (deliveryMethod, boxes) =>
+  deliveryMethod === "courier" && Number.isInteger(boxes) && boxes >= 1
+    ? boxes * 99
+    : 0;
+
 const getInvoiceHtml = (order) => {
   const item = order.items?.[0] || {};
   const recipient = order.recipient || {};
+  const deliveryCharges =
+    order.deliveryCharges ??
+    getCourierDeliveryCharges(order.deliveryMethod, item.boxes);
   const address = recipient.address || {};
   const addressHtml = getAddressLines({
     ...address,
@@ -129,10 +137,9 @@ table{width:100%;border-collapse:collapse;margin:16px 0 24px}th{text-align:left;
 <header class="top"><div><img class="brand-logo" src="/assets/logo/araina-logo-dark.png" alt="ARAINA — Empowering To Rise"><p><strong>${escapeHtml(COMPANY_INFO.name)}</strong><br><span class="muted">${escapeHtml(COMPANY_INFO.address)}<br>${escapeHtml(COMPANY_INFO.phone)}</span></p></div><div class="right"><div class="title">ORDER RECEIPT</div><div class="number">#${escapeHtml(order.orderNumber)}</div><div class="muted">${escapeHtml(formatDateTime(order.createdAt))}</div></div></header>
 <section class="people"><div class="card"><p class="label">Ordered by</p><div class="person">${escapeHtml(order.orderedByName)}</div><div class="info">${escapeHtml(formatPhone(order.orderedByMobile || ""))}</div></div><div class="card"><p class="label">Ordered for · ${order.recipientType === "other" ? "Someone else" : "Myself"}</p><div class="person">${escapeHtml(recipient.name || order.deliveryRecipientName)}</div><div class="info">${escapeHtml(formatPhone(recipient.mobile || ""))}${recipient.alternateMobile ? ` · Alt: ${escapeHtml(formatPhone(recipient.alternateMobile))}` : ""}</div><div class="info">${addressHtml}</div></div></section>
 <p class="label">Order details</p><table><thead><tr><th>Product</th><th>Mega Boxes</th><th>Rate / Mega Box</th><th>Amount</th></tr></thead><tbody><tr><td><strong>${escapeHtml(item.product || "Araina Sanitary Pads")}</strong></td><td>${escapeHtml(item.boxes)}</td><td>${escapeHtml(formatCurrency(item.pricePerBox || 0))}</td><td>${escapeHtml(formatCurrency(item.subtotal || 0))}</td></tr></tbody></table>
-<div class="total"><div class="sum"><span>Subtotal</span><strong>${escapeHtml(formatCurrency(order.subtotal))}</strong></div>${order.discount ? `<div class="sum"><span>Coupon discount</span><strong>−${escapeHtml(formatCurrency(order.discount))}</strong></div>` : ""}<div class="sum grand"><span>Total</span><span>${escapeHtml(formatCurrency(order.total))}</span></div></div>
+<div class="total"><div class="sum"><span>Subtotal</span><strong>${escapeHtml(formatCurrency(order.subtotal))}</strong></div>${order.discount ? `<div class="sum"><span>Coupon discount</span><strong>−${escapeHtml(formatCurrency(order.discount))}</strong></div>` : ""}${deliveryCharges > 0 ? `<div class="sum"><span>Courier charges</span><strong>${escapeHtml(formatCurrency(deliveryCharges))}</strong></div>` : ""}<div class="sum grand"><span>Amount to pay</span><span>${escapeHtml(formatCurrency(order.total))}</span></div></div>
 <div class="status"><strong>Delivery method:</strong> ${escapeHtml(getDeliveryMethodLabel(order.deliveryMethod))} · <strong>Order status:</strong> ${escapeHtml(order.orderStatus)} · <strong>Payment:</strong> ${escapeHtml(paymentStatus)}</div>
 ${paymentDetails}
-${order.deliveryMethod === "hand" ? "" : '<div class="status"><strong>Courier delivery:</strong> If applicable, extra courier charges are payable directly to the courier upon delivery and are not included in the order total.</div>'}
 <footer class="foot">Thank you for choosing Araina. For assistance, contact ${escapeHtml(COMPANY_INFO.phone)}.<br>${escapeHtml(paymentFooter)}</footer>
 </main><script>window.addEventListener("load",()=>window.print())</script></body></html>`;
 };
@@ -195,7 +202,11 @@ const OrdersPage = () => {
           : selectedCoupon.discountValue,
       )
     : 0;
-  const total = subtotal - discount;
+  const deliveryCharges = getCourierDeliveryCharges(
+    deliveryMethod,
+    selectedTier?.boxes || 0,
+  );
+  const total = subtotal - discount + deliveryCharges;
   const orderRecipientType = deliveryMethod === "hand" ? "self" : recipientType;
 
   const loadOrderData = useCallback(async () => {
@@ -1088,19 +1099,12 @@ const OrdersPage = () => {
                   </div>
                   <div className="mt-5 space-y-3 border-t border-araina-pink/15 pt-4">
                     {deliveryMethod === "courier" && (
-                      <div
-                        role="note"
-                        className="rounded-xl border border-araina-blue/20 bg-araina-blue/[0.05] p-3 text-xs leading-5 text-araina-black/75"
-                      >
-                        <p className="font-semibold text-araina-blue">
-                          Additional courier charges
-                        </p>
-                        <p className="mt-1">
-                          Pay the courier charges directly to the courier upon
-                          delivery. These charges are not included in the order
-                          total.
-                        </p>
-                      </div>
+                      <p className="flex justify-between text-sm">
+                        <span className="text-araina-black/60">Courier charges</span>
+                        <span className="font-semibold">
+                          {formatCurrency(deliveryCharges)}
+                        </span>
+                      </p>
                     )}
                     {coupons.length > 0 && (
                       <label className="block text-xs font-semibold text-araina-black/75">
@@ -1142,7 +1146,7 @@ const OrdersPage = () => {
                       </p>
                     )}
                     <p className="flex justify-between border-t border-araina-pink/15 pt-3">
-                      <span className="font-bold">Total after discount</span>
+                      <span className="font-bold">Amount to pay</span>
                       <span className="text-xl font-bold text-araina-pink">
                         {formatCurrency(total)}
                       </span>
@@ -1287,6 +1291,12 @@ const OrdersPage = () => {
                         <span>−{formatCurrency(receiptOrder.discount)}</span>
                       </div>
                     )}
+                    {receiptOrder.deliveryCharges > 0 && (
+                      <div className="flex justify-between text-araina-black/60">
+                        <span>Courier charges</span>
+                        <span>{formatCurrency(receiptOrder.deliveryCharges)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between border-t border-araina-pink/10 pt-3 text-base font-bold">
                       <span>
                         {receiptOrder.paymentStatus === "success" ? "Paid" : "Order total"}
@@ -1392,9 +1402,16 @@ const OrdersPage = () => {
                         </div>
                       </div>
                       <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end">
-                        <p className="text-xl font-bold text-araina-pink">
-                          {formatCurrency(order.total)}
-                        </p>
+                        <div className="text-right">
+                          {order.deliveryCharges > 0 && (
+                            <p className="text-xs text-araina-black/60">
+                              Courier: {formatCurrency(order.deliveryCharges)}
+                            </p>
+                          )}
+                          <p className="text-xl font-bold text-araina-pink">
+                            {formatCurrency(order.total)}
+                          </p>
+                        </div>
                         <button
                           type="button"
                           onClick={() => downloadReceipt(order)}

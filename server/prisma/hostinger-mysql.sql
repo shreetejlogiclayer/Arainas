@@ -182,6 +182,7 @@ CREATE TABLE IF NOT EXISTS `Order` (
   `deliveryRecipientName` VARCHAR(255) NOT NULL,
   `subtotal` INTEGER NOT NULL,
   `discount` INTEGER NOT NULL DEFAULT 0,
+  `deliveryCharges` INTEGER NOT NULL DEFAULT 0,
   `total` INTEGER NOT NULL,
   `couponId` VARCHAR(191) NULL,
   `paymentStatus` VARCHAR(50) NOT NULL DEFAULT 'not_configured',
