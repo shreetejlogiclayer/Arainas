@@ -16,6 +16,7 @@ const PortalLayout = ({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const currentYear = new Date().getFullYear();
 
   const handleLogout = () => {
     // TODO: Implement logout API call
@@ -160,10 +161,16 @@ const PortalLayout = ({
 
       {/* ==================== FOOTER ==================== */}
       <footer className="relative z-10 mt-16 border-t border-araina-pink/10 bg-araina-white/85 py-8 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-6 text-center">
-          <p className="text-xs text-araina-black/50 uppercase tracking-widest">
-            © 2026 Royo Essentials LLP. All rights reserved. | ARAINA
-          </p>
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="flex flex-col items-center justify-between text-center text-[11px] font-light text-araina-black/50 sm:flex-row sm:text-left">
+            <p className="text-sm">
+              © {currentYear} Royo Essentials LLP. All rights reserved. | ARAINA
+            </p>
+            <p className="mt-3 text-sm sm:mt-0">
+              Designed &amp; Developed by{" "}
+              <span className="font-semibold">Logic Layer</span>
+            </p>
+          </div>
         </div>
       </footer>
     </div>
