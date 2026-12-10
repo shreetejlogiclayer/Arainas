@@ -49,7 +49,7 @@ const OrderNowPage = ({ onAuthenticated }) => {
       setResendSeconds(result.resendAfterSeconds || 60);
     } catch (requestError) {
       setError(
-        requestError?.status >= 400 && requestError.status < 500
+        Number.isInteger(requestError?.status)
           ? requestError.message
           : getPortalErrorMessage(
               requestError,

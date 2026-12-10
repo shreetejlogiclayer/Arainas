@@ -45,6 +45,62 @@ const sendRouteError = (res, error, fallback, defaultStatus = 400) => {
   return res.status(status).json({ error: { status, message } });
 };
 
+const sendOtpRequestError = (res, error, fallback) => {
+  const details = {
+    FAST2SMS_NOT_CONFIGURED: {
+      status: 503,
+      message: "OTP SMS is not configured on the server.",
+    },
+    FAST2SMS_REJECTED: {
+      status: 502,
+      message:
+        "Fast2SMS rejected the request. Check the authorization, sender ID, and approved DLT template settings.",
+    },
+    FAST2SMS_UNREACHABLE: {
+      status: 502,
+      message: "Fast2SMS could not be reached. Please try again shortly.",
+    },
+  };
+  const detail =
+    error?.code === "P2021" || error?.code === "P2022"
+      ? {
+          code: "OTP_STORAGE_NOT_READY",
+          status: 503,
+          message:
+            "OTP storage is not initialized. Apply the pending Prisma migrations, then restart the server.",
+        }
+      : error?.code === "P1001" || error?.code === "P1002"
+        ? {
+            code: "OTP_STORAGE_UNAVAILABLE",
+            status: 503,
+            message: "OTP storage is unavailable. Please try again shortly.",
+          }
+        : details[error?.code];
+
+  if (
+    error?.status >= 500 ||
+    detail ||
+    (error?.code && !error?.status)
+  ) {
+    console.error("OTP request failed:", {
+      code: detail?.code || error?.code || error?.name,
+      status: detail?.status || error?.status || 500,
+      providerStatus: error?.providerStatus,
+    });
+  }
+
+  if (detail) {
+    return res.status(detail.status).json({
+      error: {
+        status: detail.status,
+        code: detail.code || error.code,
+        message: detail.message,
+      },
+    });
+  }
+  return sendRouteError(res, error, fallback);
+};
+
 router.post(
   "/register/request-otp",
   rateLimit(10, 15 * 60 * 1000),
@@ -54,7 +110,11 @@ router.post(
       const data = await authService.requestRegistrationOtp(req.body?.mobile);
       res.json({ success: true, message: "OTP sent successfully", data });
     } catch (error) {
-      sendRouteError(res, error, "We couldn’t send your OTP. Please try again.");
+      sendOtpRequestError(
+        res,
+        error,
+        "We couldn’t send your OTP. Please try again.",
+      );
     }
   },
 );
@@ -101,7 +161,11 @@ router.post(
       const data = await authService.requestOrderOtp(req.body?.mobile);
       res.json({ success: true, message: "OTP sent successfully", data });
     } catch (error) {
-      sendRouteError(res, error, "We couldn’t send your OTP. Please try again.");
+      sendOtpRequestError(
+        res,
+        error,
+        "We couldn’t send your OTP. Please try again.",
+      );
     }
   },
 );
@@ -148,7 +212,11 @@ router.post(
       const data = await authService.requestLoginOtp(req.body?.mobile);
       res.json({ success: true, message: "OTP sent successfully", data });
     } catch (error) {
-      sendRouteError(res, error, "We couldn’t send your OTP. Please try again.");
+      sendOtpRequestError(
+        res,
+        error,
+        "We couldn’t send your OTP. Please try again.",
+      );
     }
   },
 );

@@ -1,12 +1,24 @@
 const FAST2SMS_URL = "https://www.fast2sms.com/dev/bulkV2";
 
+const fast2SmsError = (message, status, code, providerStatus) => {
+  const error = new Error(message);
+  error.status = status;
+  error.code = code;
+  if (Number.isInteger(providerStatus)) {
+    error.providerStatus = providerStatus;
+  }
+  return error;
+};
+
 export const sendFast2SmsOtp = async (mobile, otp) => {
   const authorization = process.env.FAST2SMS_API_KEY;
   const messageId = process.env.FAST2SMS_MESSAGE_ID;
   if (!authorization || !messageId) {
-    const error = new Error("Fast2SMS is not configured.");
-    error.status = 503;
-    throw error;
+    throw fast2SmsError(
+      "Fast2SMS is not configured.",
+      503,
+      "FAST2SMS_NOT_CONFIGURED",
+    );
   }
 
   const body = new URLSearchParams({
@@ -30,9 +42,11 @@ export const sendFast2SmsOtp = async (mobile, otp) => {
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
-    const error = new Error("Fast2SMS could not be reached.");
-    error.status = 502;
-    throw error;
+    throw fast2SmsError(
+      "Fast2SMS could not be reached.",
+      502,
+      "FAST2SMS_UNREACHABLE",
+    );
   }
 
   let result;
@@ -43,8 +57,11 @@ export const sendFast2SmsOtp = async (mobile, otp) => {
   }
 
   if (!response.ok || result?.return !== true) {
-    const error = new Error("Fast2SMS rejected the OTP request.");
-    error.status = 502;
-    throw error;
+    throw fast2SmsError(
+      "Fast2SMS rejected the OTP request.",
+      502,
+      "FAST2SMS_REJECTED",
+      result?.status_code,
+    );
   }
 };
