@@ -1,6 +1,8 @@
 import express from "express";
-import { generateAccessToken, generateRefreshToken } from "../utils/crypto.js";
-import { sessionAuthMiddleware } from "../middleware/auth.js";
+import {
+  rateLimit,
+  sessionAuthMiddleware,
+} from "../middleware/auth.js";
 import * as authService from "../services/authService.js";
 import {
   deleteProfilePhoto,
@@ -43,114 +45,150 @@ const sendRouteError = (res, error, fallback, defaultStatus = 400) => {
   return res.status(status).json({ error: { status, message } });
 };
 
-/**
- * POST /api/auth/register
- * Register a new user
- */
-router.post("/register", async (req, res) => {
-  try {
-    const { mobile, password, confirmPassword, referredByCode } = req.body;
+router.post(
+  "/register/request-otp",
+  rateLimit(10, 15 * 60 * 1000),
+  async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const data = await authService.requestRegistrationOtp(req.body?.mobile);
+      res.json({ success: true, message: "OTP sent successfully", data });
+    } catch (error) {
+      sendRouteError(res, error, "We couldn’t send your OTP. Please try again.");
+    }
+  },
+);
 
-    // Validate required fields
-    if (!mobile || !password || !confirmPassword) {
-      return res.status(400).json({
-        error: {
-          status: 400,
-          message:
-            "Missing required fields: mobile, password, confirmPassword",
+router.post(
+  "/register/verify-otp",
+  rateLimit(30, 15 * 60 * 1000),
+  async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const { mobile, otp, referredByCode } = req.body || {};
+      const user = await authService.verifyRegistrationOtp(
+        mobile,
+        otp,
+        referredByCode,
+      );
+
+      req.session.userId = user.userId;
+      req.session.userMobile = user.mobile;
+      await saveSession(req);
+
+      res.status(201).json({
+        success: true,
+        message: "Account created successfully",
+        data: { userId: user.userId, mobile: user.mobile },
+      });
+    } catch (error) {
+      sendRouteError(
+        res,
+        error,
+        "We couldn’t create your account. Please verify your OTP and try again.",
+        500,
+      );
+    }
+  },
+);
+
+router.post(
+  "/order/request-otp",
+  rateLimit(10, 15 * 60 * 1000),
+  async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const data = await authService.requestOrderOtp(req.body?.mobile);
+      res.json({ success: true, message: "OTP sent successfully", data });
+    } catch (error) {
+      sendRouteError(res, error, "We couldn’t send your OTP. Please try again.");
+    }
+  },
+);
+
+router.post(
+  "/order/verify-otp",
+  rateLimit(30, 15 * 60 * 1000),
+  async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const { mobile, otp } = req.body || {};
+      const user = await authService.verifyOrderOtp(mobile, otp);
+
+      req.session.userId = user.userId;
+      req.session.userMobile = user.mobile;
+      await saveSession(req);
+
+      res.json({
+        success: true,
+        message: "Mobile verified",
+        data: {
+          userId: user.userId,
+          mobile: user.mobile,
+          isNewUser: user.isNewUser,
         },
       });
+    } catch (error) {
+      sendRouteError(
+        res,
+        error,
+        "We couldn’t verify your OTP. Please try again.",
+        500,
+      );
     }
+  },
+);
 
-    // Validate password match
-    if (password !== confirmPassword) {
-      return res.status(400).json({
-        error: {
-          status: 400,
-          message: "Passwords do not match",
+router.post(
+  "/login/request-otp",
+  rateLimit(10, 15 * 60 * 1000),
+  async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const data = await authService.requestLoginOtp(req.body?.mobile);
+      res.json({ success: true, message: "OTP sent successfully", data });
+    } catch (error) {
+      sendRouteError(res, error, "We couldn’t send your OTP. Please try again.");
+    }
+  },
+);
+
+router.post(
+  "/login/verify-otp",
+  rateLimit(30, 15 * 60 * 1000),
+  async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const { mobile, otp, rememberMe } = req.body || {};
+      const user = await authService.verifyLoginOtp(mobile, otp);
+
+      req.session.userId = user.userId;
+      req.session.userMobile = user.mobile;
+
+      if (rememberMe === true) {
+        req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000; // 30 days
+      }
+      await saveSession(req);
+
+      res.json({
+        success: true,
+        message: "Login successful",
+        data: {
+          userId: user.userId,
+          mobile: user.mobile,
+          profile: user.profile,
         },
       });
+    } catch (error) {
+      sendRouteError(
+        res,
+        error,
+        "We couldn’t verify your OTP. Please try again.",
+        500,
+      );
     }
-
-    // Register user
-    const user = await authService.registerUser(
-      mobile,
-      password,
-      referredByCode,
-    );
-
-    // Create session
-    req.session.userId = user.userId;
-    req.session.userMobile = user.mobile;
-    await saveSession(req);
-
-    res.status(201).json({
-      success: true,
-      message: "Account created successfully",
-      data: {
-        userId: user.userId,
-      },
-    });
-  } catch (error) {
-    const status =
-      error?.status ||
-      (error?.message?.includes("already registered")
-        ? 409
-        : error?.code
-          ? 500
-          : 400);
-    sendRouteError(
-      res,
-      error,
-      "We couldn’t create your account right now. Please try again.",
-      status,
-    );
-  }
-});
-
-/**
- * POST /api/auth/login
- * Login user
- */
-router.post("/login", async (req, res) => {
-  try {
-    const { mobile, password, rememberMe } = req.body;
-
-    if (!mobile || !password) {
-      return res.status(400).json({
-        error: {
-          status: 400,
-          message: "Missing mobile number or password",
-        },
-      });
-    }
-
-    // Login user
-    const user = await authService.loginUser(mobile, password);
-
-    // Create session
-    req.session.userId = user.userId;
-    req.session.userMobile = user.mobile;
-
-    // Set session expiry based on rememberMe
-    if (rememberMe) {
-      req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000; // 30 days
-    }
-    await saveSession(req);
-
-    res.json({
-      success: true,
-      message: "Login successful",
-      data: {
-        userId: user.userId,
-        mobile: user.mobile,
-        profile: user.profile,
-      },
-    });
-  } catch (error) {
-    sendRouteError(res, error, "We couldn’t sign you in. Please try again.", 401);
-  }
-});
+  },
+);
 
 /**
  * POST /api/auth/logout

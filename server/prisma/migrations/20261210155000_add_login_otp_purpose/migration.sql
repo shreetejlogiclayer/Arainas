@@ -1,0 +1,2 @@
+ALTER TABLE `LoginOtp`
+ADD COLUMN `purpose` VARCHAR(16) NOT NULL DEFAULT 'login' AFTER `mobile`;

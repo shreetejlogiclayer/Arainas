@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
-import { LogIn, Menu, UserRoundPlus, X } from "lucide-react";
+import { Menu, ShoppingBag, X } from "lucide-react";
 
 const Navbar = ({ activeSection, setActiveSection }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -240,9 +240,9 @@ const Navbar = ({ activeSection, setActiveSection }) => {
           </nav>
 
           {/* ==================== DESKTOP JOIN CTA ==================== */}
-          <div className="hidden xl:flex flex-shrink-0 gap-1.5 2xl:gap-2">
+          <div className="hidden xl:flex flex-shrink-0">
             <Link
-              to="/portal/register"
+              to="/portal/order-now"
               className="
                 araina-heartbeat
                 inline-flex
@@ -266,56 +266,20 @@ const Navbar = ({ activeSection, setActiveSection }) => {
                 shadow-araina-pink/20
               "
             >
-              <UserRoundPlus size={14} aria-hidden="true" />
-              Register
-            </Link>
-            <Link
-              to="/portal/login"
-              className="
-                araina-heartbeat
-                inline-flex
-                items-center
-                gap-1.5
-                bg-araina-pink
-                hover:bg-araina-pink/90
-                text-araina-white
-                text-xs
-                uppercase
-                tracking-widest
-                font-semibold
-                px-3
-                2xl:px-4
-                py-2
-                rounded-full
-                transition-all
-                duration-300
-                shadow-md
-                hover:shadow-lg
-                shadow-araina-pink/20
-              "
-            >
-              <LogIn size={14} aria-hidden="true" />
-              Login
+              <ShoppingBag size={14} aria-hidden="true" />
+              Order Now
             </Link>
           </div>
 
           {/* ==================== MOBILE JOIN CTA ==================== */}
-          <div className="xl:hidden mr-1 flex flex-shrink-0 gap-1.5">
+          <div className="xl:hidden mr-1 flex flex-shrink-0">
             <Link
-              to="/portal/register"
+              to="/portal/order-now"
               onClick={() => setIsOpen(false)}
               className="araina-heartbeat inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-araina-pink px-2 py-2 text-[9px] font-semibold uppercase tracking-wide text-araina-white shadow-md shadow-araina-pink/20 transition-all duration-300 hover:bg-araina-pink/90 hover:shadow-lg min-[360px]:px-2.5 min-[360px]:text-[10px] sm:px-3 sm:text-xs"
             >
-              <UserRoundPlus size={12} aria-hidden="true" />
-              Register
-            </Link>
-            <Link
-              to="/portal/login"
-              onClick={() => setIsOpen(false)}
-              className="araina-heartbeat inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-araina-pink px-2 py-2 text-[9px] font-semibold uppercase tracking-wide text-araina-white shadow-md shadow-araina-pink/20 transition-all duration-300 hover:bg-araina-pink/90 hover:shadow-lg min-[360px]:px-2.5 min-[360px]:text-[10px] sm:px-3 sm:text-xs"
-            >
-              <LogIn size={12} aria-hidden="true" />
-              Login
+              <ShoppingBag size={12} aria-hidden="true" />
+              Order Now
             </Link>
           </div>
 

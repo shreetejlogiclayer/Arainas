@@ -1,74 +1,82 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import AuthCard from "../../components/AuthCard/AuthCard";
-import {
-  isValidIndianPhone,
-  validatePassword,
-} from "../../utils/formatters";
+import { isValidIndianPhone } from "../../utils/formatters";
 import { getPortalErrorMessage } from "../../utils/errorMessages";
 import { requestPortalJson } from "../../utils/portalApi";
 
-/**
- * Register Page
- * Create new account flow
- */
 const RegisterPage = () => {
   const navigate = useNavigate();
-
   const [mobile, setMobile] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-
+  const [otp, setOtp] = useState("");
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [resendSeconds, setResendSeconds] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const [apiError, setApiError] = useState("");
 
-  const validateForm = () => {
-    const newErrors = {};
+  useEffect(() => {
+    if (resendSeconds <= 0) return undefined;
+    const timer = window.setTimeout(
+      () => setResendSeconds((seconds) => Math.max(0, seconds - 1)),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [resendSeconds]);
 
+  const validateMobile = () => {
+    const newErrors = {};
     if (!mobile.trim()) {
       newErrors.mobile = "Mobile number is required";
     } else if (!isValidIndianPhone(mobile)) {
       newErrors.mobile = "Please enter a valid 10-digit Indian mobile number";
     }
-
-    const passwordValidation = validatePassword(password);
-    if (!password) {
-      newErrors.password = "Password is required";
-    } else if (!passwordValidation.isValid) {
-      newErrors.password = passwordValidation.errors[0];
-    }
-
-    if (!confirmPassword) {
-      newErrors.confirmPassword = "Please confirm your password";
-    } else if (password !== confirmPassword) {
-      newErrors.confirmPassword = "Passwords do not match";
-    }
-
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSendOtp = async (e) => {
+    e?.preventDefault();
+    setApiError("");
+    if (!validateMobile()) return;
+
+    setIsLoading(true);
+    try {
+      const result = await requestPortalJson("/api/auth/register/request-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mobile }),
+      });
+      setOtpRequested(true);
+      setOtp("");
+      setResendSeconds(result.resendAfterSeconds || 60);
+    } catch (err) {
+      setApiError(
+        err?.status >= 400 && err.status < 500
+          ? err.message
+          : getPortalErrorMessage(err, "We couldn’t send your OTP. Please try again."),
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleRegister = async (e) => {
     e.preventDefault();
     setApiError("");
-
-    if (!validateForm()) {
-      return;
+    const newErrors = {};
+    if (!/^\d{6}$/.test(otp)) {
+      newErrors.otp = "Enter the 6-digit OTP sent to your mobile number";
     }
+    setErrors(newErrors);
+    if (Object.keys(newErrors).length > 0) return;
 
     setIsLoading(true);
-
     try {
-      const user = await requestPortalJson("/api/auth/register", {
+      const user = await requestPortalJson("/api/auth/register/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mobile,
-          password,
-          confirmPassword,
-        }),
+        body: JSON.stringify({ mobile, otp }),
       });
 
       localStorage.setItem("authToken", "session");
@@ -77,14 +85,24 @@ const RegisterPage = () => {
       navigate("/portal/create-profile");
     } catch (err) {
       setApiError(
-        getPortalErrorMessage(
-          err,
-          "We couldn’t create your account. Please check your details and try again.",
-        ),
+        err?.status >= 400 && err.status < 500
+          ? err.message
+          : getPortalErrorMessage(
+              err,
+              "We couldn’t create your account. Please verify your OTP and try again.",
+            ),
       );
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const changeMobile = () => {
+    setOtpRequested(false);
+    setOtp("");
+    setResendSeconds(0);
+    setApiError("");
+    setErrors({});
   };
 
   return (
@@ -93,14 +111,16 @@ const RegisterPage = () => {
       subtitle="Join Araina and start your journey"
       isLoading={isLoading}
     >
-      <form onSubmit={handleRegister} className="space-y-5">
+      <form
+        onSubmit={otpRequested ? handleRegister : handleSendOtp}
+        className="space-y-5"
+      >
         {apiError && (
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
             <p className="text-sm text-red-700">{apiError}</p>
           </div>
         )}
 
-        {/* Mobile Field */}
         <div>
           <label className="block text-xs uppercase font-semibold text-araina-black mb-2 tracking-widest">
             Mobile Number <span className="text-araina-pink">*</span>
@@ -108,6 +128,7 @@ const RegisterPage = () => {
           <input
             type="tel"
             value={mobile}
+            autoComplete="tel"
             onChange={(e) => {
               setMobile(e.target.value);
               if (errors.mobile) setErrors({ ...errors, mobile: "" });
@@ -118,88 +139,79 @@ const RegisterPage = () => {
                 ? "border-red-300 bg-red-50"
                 : "border-araina-pink/20"
             }`}
-            disabled={isLoading}
+            disabled={otpRequested || isLoading}
           />
           {errors.mobile && (
             <p className="text-xs text-red-600 mt-1">{errors.mobile}</p>
           )}
-        </div>
-
-        {/* Password Field */}
-        <div>
-          <label className="block text-xs uppercase font-semibold text-araina-black mb-2 tracking-widest">
-            Password <span className="text-araina-pink">*</span>
-          </label>
-          <input
-            type={showPassword ? "text" : "password"}
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              if (errors.password) setErrors({ ...errors, password: "" });
-            }}
-            placeholder="••••••••"
-            className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-araina-pink/50 transition-all text-sm ${
-              errors.password
-                ? "border-red-300 bg-red-50"
-                : "border-araina-pink/20"
-            }`}
-            disabled={isLoading}
-          />
-          {errors.password && (
-            <p className="text-xs text-red-600 mt-1">{errors.password}</p>
+          {otpRequested && (
+            <button
+              type="button"
+              onClick={changeMobile}
+              className="text-xs text-araina-pink hover:text-araina-pink/80 mt-2"
+              disabled={isLoading}
+            >
+              Change mobile number
+            </button>
           )}
         </div>
 
-        {/* Confirm Password Field */}
-        <div>
-          <label className="block text-xs uppercase font-semibold text-araina-black mb-2 tracking-widest">
-            Confirm Password <span className="text-araina-pink">*</span>
-          </label>
-          <input
-            type={showPassword ? "text" : "password"}
-            value={confirmPassword}
-            onChange={(e) => {
-              setConfirmPassword(e.target.value);
-              if (errors.confirmPassword)
-                setErrors({ ...errors, confirmPassword: "" });
-            }}
-            placeholder="••••••••"
-            className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-araina-pink/50 transition-all text-sm ${
-              errors.confirmPassword
-                ? "border-red-300 bg-red-50"
-                : "border-araina-pink/20"
-            }`}
-            disabled={isLoading}
-          />
-          {errors.confirmPassword && (
-            <p className="text-xs text-red-600 mt-1">
-              {errors.confirmPassword}
+        {otpRequested && (
+          <div>
+            <label className="block text-xs uppercase font-semibold text-araina-black mb-2 tracking-widest">
+              6-Digit OTP <span className="text-araina-pink">*</span>
+            </label>
+            <p className="text-xs text-araina-black/60 mb-2">
+              Your OTP is valid for 5 minutes.
             </p>
-          )}
-        </div>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={otp}
+              onChange={(e) => {
+                setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
+                if (errors.otp) setErrors({ ...errors, otp: "" });
+              }}
+              placeholder="Enter OTP"
+              className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-araina-pink/50 transition-all text-sm ${
+                errors.otp
+                  ? "border-red-300 bg-red-50"
+                  : "border-araina-pink/20"
+              }`}
+              disabled={isLoading}
+            />
+            {errors.otp && (
+              <p className="text-xs text-red-600 mt-1">{errors.otp}</p>
+            )}
+            <button
+              type="button"
+              onClick={handleSendOtp}
+              disabled={isLoading || resendSeconds > 0}
+              className="text-xs text-araina-pink hover:text-araina-pink/80 disabled:text-araina-black/40 mt-2"
+            >
+              {resendSeconds > 0
+                ? `Resend OTP in ${Math.floor(resendSeconds / 60)}:${String(resendSeconds % 60).padStart(2, "0")}`
+                : "Resend OTP"}
+            </button>
+          </div>
+        )}
 
-        {/* Show Password Toggle */}
-        <label className="flex items-center gap-2 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={showPassword}
-            onChange={(e) => setShowPassword(e.target.checked)}
-            disabled={isLoading}
-            className="w-4 h-4 rounded border-araina-pink/30 text-araina-pink"
-          />
-          <span className="text-xs text-araina-black/70">Show password</span>
-        </label>
-
-        {/* Register Button */}
         <button
           type="submit"
-          disabled={isLoading}
+          disabled={isLoading || (otpRequested && otp.length !== 6)}
           className="w-full bg-araina-pink hover:bg-araina-pink/90 disabled:bg-araina-pink/50 text-araina-white uppercase text-xs font-semibold tracking-widest py-3 rounded-lg transition-all"
         >
-          {isLoading ? "Creating Account..." : "Create Account"}
+          {isLoading
+            ? otpRequested
+              ? "Verifying OTP..."
+              : "Sending OTP..."
+            : otpRequested
+              ? "Verify OTP & Create Account"
+              : "Send OTP"}
         </button>
 
-        {/* Sign In Link */}
         <p className="text-center text-sm text-araina-black/70">
           Already have an account?{" "}
           <Link

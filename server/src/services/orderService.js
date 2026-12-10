@@ -43,9 +43,7 @@ const failedPayuStatuses = new Set([
   "bounced",
 ]);
 const getCourierDeliveryCharges = (deliveryMethod, boxes) =>
-  deliveryMethod === "courier" && Number.isInteger(boxes) && boxes >= 1
-    ? boxes * 99
-    : 0;
+  deliveryMethod === "courier" && boxes === 20 ? 99 : 0;
 const refreshReferralRewards = async (userId) => {
   try {
     await refreshReferralCouponsForOrder(userId);
@@ -63,14 +61,36 @@ const defaultProduct = {
   quantities: [
     {
       boxes: 1,
-      pricePerBox: 3000,
+      packName: "Smart Pack",
+      quantityLabel: "1 Small Box",
+      pricePerBox: 210,
+      mrp: 220,
+      discount: 10,
+    },
+    {
+      boxes: 3,
+      packName: "Saver Pack",
+      quantityLabel: "3 Small Boxes",
+      pricePerBox: 190,
+      mrp: 660,
+      discount: 90,
+    },
+    {
+      boxes: 6,
+      packName: "Power Pack",
+      quantityLabel: "6 Small Boxes",
+      pricePerBox: 170,
+      mrp: 1320,
+      discount: 300,
+    },
+    {
+      boxes: 20,
+      packName: "Mega Box",
+      quantityLabel: "20 Small Boxes",
+      pricePerBox: 150,
       mrp: 4400,
       discount: 1400,
     },
-    { boxes: 2, pricePerBox: 2950, mrp: 8800, discount: 2900 },
-    { boxes: 3, pricePerBox: 2900, mrp: 13200, discount: 4500 },
-    { boxes: 4, pricePerBox: 2850, mrp: 17600, discount: 6200 },
-    { boxes: 5, pricePerBox: 2800, mrp: 22000, discount: 8000 },
   ],
 };
 
@@ -146,6 +166,7 @@ const serializeOrder = (order) => ({
   createdAt: order.createdAt,
   items: order.items.map((item) => ({
     product: item.productNameSnapshot,
+    packageName: item.sizeSnapshot,
     boxes: item.quantityBoxes,
     pricePerBox: item.pricePerBoxSnapshot,
     subtotal: item.subtotal,
@@ -186,6 +207,8 @@ export const getOrderCatalog = async () => {
         );
         return pricing
           ? {
+              packName: pricing.packName,
+              quantityLabel: pricing.quantityLabel,
               maxPricePerBox: Math.floor(pricing.mrp / tier.boxes),
               mrp: pricing.mrp,
               discount: pricing.mrp - tier.boxes * tier.pricePerBox,
@@ -244,7 +267,7 @@ export const ensureDefaultOrderCatalog = async () => {
     data: { active: false },
   });
   await Promise.all(
-    defaultProduct.quantities.map(async ({ boxes, pricePerBox }) => {
+    defaultProduct.quantities.map(async ({ boxes, pricePerBox, mrp }) => {
       const existingTier = await prisma.pricingTier.findUnique({
         where: { productId_boxes: { productId: product.id, boxes } },
         select: { pricePerBox: true },
@@ -254,7 +277,9 @@ export const ensureDefaultOrderCatalog = async () => {
         create: { productId: product.id, boxes, pricePerBox, active: true },
         update: {
           active: true,
-          ...(boxes === 1 && existingTier?.pricePerBox === 1
+          ...(existingTier &&
+          (existingTier.pricePerBox > Math.floor(mrp / boxes) ||
+            (boxes === 1 && existingTier.pricePerBox === 1))
             ? { pricePerBox }
             : {}),
         },
@@ -417,6 +442,12 @@ const prepareOrderDetails = async (userId, input) => {
   }
 
   const subtotal = tier.boxes * tier.pricePerBox;
+  const packageDetails = defaultProduct.quantities.find(
+    (quantity) => quantity.boxes === tier.boxes,
+  );
+  if (!packageDetails) {
+    throw new Error("Selected package is unavailable");
+  }
   const deliveryCharges = getCourierDeliveryCharges(deliveryMethod, tier.boxes);
   return {
     boxes,
@@ -425,6 +456,8 @@ const prepareOrderDetails = async (userId, input) => {
     deliveryMethod,
     product,
     tier,
+    packageName: packageDetails.packName,
+    quantityLabel: packageDetails.quantityLabel,
     user,
     recipient,
     address,
@@ -446,6 +479,7 @@ export const createOrder = async (userId, input) => {
     deliveryMethod,
     product,
     tier,
+    packageName,
     user,
     recipient,
     address,
@@ -522,7 +556,7 @@ export const createOrder = async (userId, input) => {
           items: {
             create: {
               productNameSnapshot: product.name,
-              sizeSnapshot: "",
+              sizeSnapshot: packageName,
               quantityBoxes: tier.boxes,
               pricePerBoxSnapshot: tier.pricePerBox,
               subtotal,
@@ -705,6 +739,7 @@ export const createPayuCheckoutForUser = async (userId, input, requestOrigin) =>
     deliveryMethod,
     product,
     tier,
+    packageName,
     user,
     recipient,
     address,
@@ -759,7 +794,7 @@ export const createPayuCheckoutForUser = async (userId, input, requestOrigin) =>
     couponId: couponId || null,
     item: {
       productNameSnapshot: product.name,
-      sizeSnapshot: "",
+      sizeSnapshot: packageName,
       quantityBoxes: tier.boxes,
       pricePerBoxSnapshot: tier.pricePerBox,
       subtotal,

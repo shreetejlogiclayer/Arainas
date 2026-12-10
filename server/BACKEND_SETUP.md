@@ -50,6 +50,9 @@ This is the backend server for the Araina User Portal. It handles:
    - `DATABASE_URL`: MySQL connection string
    - `JWT_SECRET`: Random string for JWT signing
    - `SESSION_SECRET`: Random string for sessions
+   - `FAST2SMS_API_KEY`: Fast2SMS authorization key
+   - `FAST2SMS_SENDER_ID`: Approved DLT sender ID (for example, `ROYO`)
+   - `FAST2SMS_MESSAGE_ID`: Approved Fast2SMS DLT template ID (for example, `238185`)
    - Other services as needed
 
 ## Database Setup
@@ -85,6 +88,14 @@ This will:
 
 - Generate the Prisma client
 - Create or update the tables to match the Prisma schema
+
+For deployments that use Prisma migrations, apply the new login OTP table with:
+
+```bash
+npx prisma migrate deploy
+```
+
+Configure `FAST2SMS_API_KEY`, `FAST2SMS_SENDER_ID`, and `FAST2SMS_MESSAGE_ID` in the backend environment before requesting login OTPs. The message ID must be an approved DLT template with a variable for the OTP.
 
 ### Seed Development Data
 
@@ -126,8 +137,10 @@ Expected response:
 
 ### Authentication Routes
 
-- `POST /api/auth/register` - Create new account
-- `POST /api/auth/login` - Login user
+- `POST /api/auth/register/request-otp` - Send a 6-digit registration OTP to an unused mobile number; OTPs expire after 5 minutes and can be resent after 1 minute
+- `POST /api/auth/register/verify-otp` - Verify the OTP, create the account, and start a session
+- `POST /api/auth/login/request-otp` - Send a 6-digit login OTP to the registered mobile number; OTPs expire after 5 minutes and can be resent after 1 minute
+- `POST /api/auth/login/verify-otp` - Verify the OTP and create a login session
 - `POST /api/auth/logout` - Logout
 - `POST /api/auth/forgot-password` - Request password reset
 - `POST /api/auth/reset-password` - Reset password with token
@@ -193,6 +206,7 @@ The database includes the following models:
 - **OrderAddress**: Order delivery address (snapshot)
 - **Payment**: Payment status and info
 - **PasswordResetToken**: Password reset tokens
+- **LoginOtp**: Hashed, short-lived OTPs for login and registration
 
 ## Key Configuration Files
 

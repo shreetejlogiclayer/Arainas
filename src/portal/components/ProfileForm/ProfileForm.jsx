@@ -8,7 +8,7 @@ import {
   LockKeyhole,
   UserRound,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import PortalLayout from "../PortalLayout/PortalLayout";
 import {
   formatPhone,
@@ -71,7 +71,12 @@ const fieldMaxLengths = {
 
 const ProfileForm = ({ mode = "create", children }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const isEditing = mode === "edit";
+  const completionPath =
+    location.state?.returnToOrders === true
+      ? "/portal/orders"
+      : "/portal/dashboard";
   const [form, setForm] = useState(initialForm);
   const [account, setAccount] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -109,7 +114,7 @@ const ProfileForm = ({ mode = "create", children }) => {
         });
 
         if (!isEditing && profile.fullName?.trim() && address.id) {
-          navigate("/portal/dashboard", { replace: true });
+          navigate(completionPath, { replace: true });
         }
       } catch (loadError) {
         if (loadError.name !== "AbortError") {
@@ -127,7 +132,7 @@ const ProfileForm = ({ mode = "create", children }) => {
 
     loadProfile();
     return () => controller.abort();
-  }, [isEditing, navigate]);
+  }, [completionPath, isEditing, navigate]);
 
   const updateField = (event) => {
     const { name, value } = event.target;
@@ -228,7 +233,7 @@ const ProfileForm = ({ mode = "create", children }) => {
       if (isEditing) {
         setSuccess("Your profile and address have been updated.");
       } else {
-        navigate("/portal/dashboard", { replace: true });
+        navigate(completionPath, { replace: true });
       }
     } catch (saveError) {
       setError(

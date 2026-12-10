@@ -19,6 +19,9 @@ import ProtectedRoute from "./portal/components/ProtectedRoute/ProtectedRoute";
 const AuthOptionsPage = lazy(() =>
   import("./portal/pages/AuthOptionsPage/AuthOptionsPage"),
 );
+const OrderNowPage = lazy(() =>
+  import("./portal/pages/OrderNowPage/OrderNowPage"),
+);
 const LoginPage = lazy(() => import("./portal/pages/LoginPage/LoginPage"));
 const RegisterPage = lazy(() =>
   import("./portal/pages/RegisterPage/RegisterPage"),
@@ -259,6 +262,14 @@ function App() {
             }
           />
           <Route path="/portal/register" element={<RegisterPage />} />
+          <Route
+            path="/portal/order-now"
+            element={
+              <OrderNowPage
+                onAuthenticated={() => setIsAuthenticated(true)}
+              />
+            }
+          />
           <Route
             path="/portal/forgot-password"
             element={<ForgotPasswordPage />}

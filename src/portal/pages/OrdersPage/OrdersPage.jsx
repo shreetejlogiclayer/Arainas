@@ -20,6 +20,7 @@ import {
 import { getPortalErrorMessage } from "../../utils/errorMessages";
 import { requestPortalJson } from "../../utils/portalApi";
 import { COMPANY_INFO } from "../../../config/siteConfig";
+import { PRODUCT_CONFIG } from "../../config/productConfig";
 
 const blankRecipient = {
   fullName: "",
@@ -91,9 +92,19 @@ const getDeliveryMethodLabel = (method) =>
   method === "hand" ? "By Hand" : "Courier";
 
 const getCourierDeliveryCharges = (deliveryMethod, boxes) =>
-  deliveryMethod === "courier" && Number.isInteger(boxes) && boxes >= 1
-    ? boxes * 99
+  deliveryMethod === "courier" && boxes === 20
+    ? 99
     : 0;
+
+const getPackageLabel = (item) => {
+  if (item.packageName) {
+    const pack = PRODUCT_CONFIG.quantities.find(
+      (option) => option.boxes === item.boxes,
+    );
+    return `${item.packageName} · ${pack?.quantityLabel || `${item.boxes} Small ${item.boxes === 1 ? "Box" : "Boxes"}`}`;
+  }
+  return `${item.boxes} Mega ${item.boxes === 1 ? "Box" : "Boxes"}`;
+};
 
 const getInvoiceHtml = (order) => {
   const item = order.items?.[0] || {};
@@ -136,7 +147,7 @@ table{width:100%;border-collapse:collapse;margin:16px 0 24px}th{text-align:left;
 </style></head><body><main class="sheet">
 <header class="top"><div><img class="brand-logo" src="/assets/logo/araina-logo-dark.png" alt="ARAINA — Empowering To Rise"><p><strong>${escapeHtml(COMPANY_INFO.name)}</strong><br><span class="muted">${escapeHtml(COMPANY_INFO.address)}<br>${escapeHtml(COMPANY_INFO.phone)}</span></p></div><div class="right"><div class="title">ORDER RECEIPT</div><div class="number">#${escapeHtml(order.orderNumber)}</div><div class="muted">${escapeHtml(formatDateTime(order.createdAt))}</div></div></header>
 <section class="people"><div class="card"><p class="label">Ordered by</p><div class="person">${escapeHtml(order.orderedByName)}</div><div class="info">${escapeHtml(formatPhone(order.orderedByMobile || ""))}</div></div><div class="card"><p class="label">Ordered for · ${order.recipientType === "other" ? "Someone else" : "Myself"}</p><div class="person">${escapeHtml(recipient.name || order.deliveryRecipientName)}</div><div class="info">${escapeHtml(formatPhone(recipient.mobile || ""))}${recipient.alternateMobile ? ` · Alt: ${escapeHtml(formatPhone(recipient.alternateMobile))}` : ""}</div><div class="info">${addressHtml}</div></div></section>
-<p class="label">Order details</p><table><thead><tr><th>Product</th><th>Mega Boxes</th><th>Rate / Mega Box</th><th>Amount</th></tr></thead><tbody><tr><td><strong>${escapeHtml(item.product || "Araina Sanitary Pads")}</strong></td><td>${escapeHtml(item.boxes)}</td><td>${escapeHtml(formatCurrency(item.pricePerBox || 0))}</td><td>${escapeHtml(formatCurrency(item.subtotal || 0))}</td></tr></tbody></table>
+<p class="label">Order details</p><table><thead><tr><th>Product</th><th>Package</th><th>Rate / box</th><th>Amount</th></tr></thead><tbody><tr><td><strong>${escapeHtml(item.product || "Araina Sanitary Pads")}</strong></td><td>${escapeHtml(getPackageLabel(item))}</td><td>${escapeHtml(formatCurrency(item.pricePerBox || 0))}</td><td>${escapeHtml(formatCurrency(item.subtotal || 0))}</td></tr></tbody></table>
 <div class="total"><div class="sum"><span>Subtotal</span><strong>${escapeHtml(formatCurrency(order.subtotal))}</strong></div>${order.discount ? `<div class="sum"><span>Coupon discount</span><strong>−${escapeHtml(formatCurrency(order.discount))}</strong></div>` : ""}${deliveryCharges > 0 ? `<div class="sum"><span>Courier charges</span><strong>${escapeHtml(formatCurrency(deliveryCharges))}</strong></div>` : ""}<div class="sum grand"><span>Amount to pay</span><span>${escapeHtml(formatCurrency(order.total))}</span></div></div>
 <div class="status"><strong>Delivery method:</strong> ${escapeHtml(getDeliveryMethodLabel(order.deliveryMethod))} · <strong>Order status:</strong> ${escapeHtml(order.orderStatus)} · <strong>Payment:</strong> ${escapeHtml(paymentStatus)}</div>
 ${paymentDetails}
@@ -756,11 +767,15 @@ const OrdersPage = () => {
 
                   <fieldset className="mt-6">
                     <legend className="mb-3 text-xs font-semibold uppercase tracking-wider text-araina-black/75">
-                      Quantity · Mega Boxes{" "}
+                      Choose a pack{" "}
                       <span className="text-araina-pink">*</span>
                     </legend>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                      {product?.quantities.map((tier) => (
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      {product?.quantities.map((tier) => {
+                        const pack = PRODUCT_CONFIG.quantities.find(
+                          (option) => option.boxes === tier.boxes,
+                        );
+                        return (
                         <button
                           type="button"
                           key={tier.boxes}
@@ -771,9 +786,16 @@ const OrdersPage = () => {
                               : "border-araina-pink/10 hover:border-araina-pink/40"
                           }`}
                         >
-                          <span className="block text-lg font-bold text-araina-black sm:text-2xl">
-                            {tier.boxes} Mega{" "}
-                            {tier.boxes === 1 ? "Box" : "Boxes"}
+                          <img
+                            src={pack?.image || PRODUCT_CONFIG.image}
+                            alt={tier.packName || pack?.packName || "Araina pack"}
+                            className="mb-3 h-24 w-full rounded-lg object-contain sm:h-32"
+                          />
+                          <span className="block text-sm font-bold text-araina-black sm:text-base">
+                            {tier.packName || pack?.packName}
+                          </span>
+                          <span className="mt-1 block text-[10px] text-araina-black/55">
+                            {tier.quantityLabel || pack?.quantityLabel}
                           </span>
                           <span className="mt-3 block text-[10px] text-araina-black/50 line-through">
                             MRP {formatCurrency(tier.mrp)}
@@ -788,7 +810,8 @@ const OrdersPage = () => {
                             {formatCurrency(tier.executiveRate)}
                           </span>
                         </button>
-                      ))}
+                        );
+                      })}
                     </div>
                   </fieldset>
                 </section>
@@ -1132,7 +1155,7 @@ const OrdersPage = () => {
                         <span className="text-araina-black/60">
                           Subtotal before discount ({selectedTier?.boxes || 0} ×{" "}
                           {formatCurrency(selectedTier?.pricePerBox || 0)} per
-                          Mega Box)
+                          small box)
                         </span>
                         <span className="font-semibold">
                           {formatCurrency(subtotal)}
@@ -1275,8 +1298,7 @@ const OrdersPage = () => {
                         className="flex justify-between gap-4"
                       >
                         <span>
-                          {item.product} · {item.boxes} Mega{" "}
-                          {item.boxes === 1 ? "Box" : "Boxes"}
+                          {item.product} · {getPackageLabel(item)}
                         </span>
                         <strong>{formatCurrency(item.subtotal)}</strong>
                       </div>

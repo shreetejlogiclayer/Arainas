@@ -8,12 +8,11 @@
  * 1. PRODUCT NAME & DETAILS:
  *    Edit productName and description below
  *
- * 2. BOX QUANTITIES & PRICING:
- *    Edit quantities array
- *    Format: { boxes: NUMBER, pricePerBox: PRICE_IN_RUPEES }
- *    Example: { boxes: 50, pricePerBox: 500 }
+ * 2. ORDER PACKS:
+ *    Edit the quantities array for pack names, box counts, and product images.
+ *    The backend catalog remains the source of prices.
  *
- * Quantity pricing matches the current Mega Box rate card.
+ * Package labels and images match the order catalog's small-box options.
  * ========================================
  */
 
@@ -23,43 +22,31 @@ export const PRODUCT_CONFIG = {
   description: "Premium sanitary pads designed with women's health in focus",
   image: "/assets/product/araina-pads.jpg",
 
-  // Box quantities and pricing
-  // MODIFY THESE VALUES FOR YOUR PRICING STRUCTURE
+  // The backend catalog remains the source of pricing.
   quantities: [
     {
       boxes: 1,
-      mrp: 4400,
-      discount: 1400,
-      discountPercent: 31.82,
-      executiveRate: 3000,
-    },
-    {
-      boxes: 2,
-      mrp: 8800,
-      discount: 2900,
-      discountPercent: 32.95,
-      executiveRate: 5900,
+      packName: "Smart Pack",
+      quantityLabel: "1 Small Box",
+      image: "/assets/product/smart-pack.png",
     },
     {
       boxes: 3,
-      mrp: 13200,
-      discount: 4500,
-      discountPercent: 34.09,
-      executiveRate: 8700,
+      packName: "Saver Pack",
+      quantityLabel: "3 Small Boxes",
+      image: "/assets/product/saver-pack.png",
     },
     {
-      boxes: 4,
-      mrp: 17600,
-      discount: 6200,
-      discountPercent: 35.23,
-      executiveRate: 11400,
+      boxes: 6,
+      packName: "Power Pack",
+      quantityLabel: "6 Small Boxes",
+      image: "/assets/product/power-pack.png",
     },
     {
-      boxes: 5,
-      mrp: 22000,
-      discount: 8000,
-      discountPercent: 36.36,
-      executiveRate: 14000,
+      boxes: 20,
+      packName: "Mega Box",
+      quantityLabel: "20 Small Boxes",
+      image: "/assets/product/mega-box.png",
     },
   ],
 };

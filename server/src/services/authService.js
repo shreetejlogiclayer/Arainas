@@ -1,10 +1,16 @@
 import { PrismaClient } from "@prisma/client";
-import { createHash } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomInt,
+  timingSafeEqual,
+} from "node:crypto";
 import {
   hashPassword,
-  comparePassword,
   generateRandomCode,
 } from "../utils/crypto.js";
+import { sendFast2SmsOtp } from "./fast2smsService.js";
 import {
   normalizeEmail,
   cleanPhone,
@@ -14,6 +20,24 @@ import {
 } from "../utils/validators.js";
 
 export const prisma = new PrismaClient();
+const LOGIN_OTP_LIFETIME_MS = 5 * 60 * 1000;
+const LOGIN_OTP_RESEND_DELAY_MS = 60 * 1000;
+const LOGIN_OTP_MAX_ATTEMPTS = 5;
+
+const hashLoginOtp = (mobile, otp, purpose) =>
+  createHmac(
+    "sha256",
+    process.env.OTP_HASH_SECRET ||
+      `${process.env.SESSION_SECRET || "development-session"}:${process.env.JWT_SECRET || "development-jwt"}`,
+  )
+    .update(`${purpose}:${mobile}:${otp}`)
+    .digest("hex");
+
+const authError = (message, status) => {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+};
 const ADDRESS_FIELDS = [
   "houseNumber",
   "building",
@@ -77,78 +101,87 @@ const normalizeAddress = (address) => {
   return normalized;
 };
 
-/**
- * Register new user
- */
-export const registerUser = async (mobile, password, referredByCode) => {
-  const cleanedPhone = cleanPhone(mobile);
-
-  // Validate inputs
-  if (!isValidIndianPhone(cleanedPhone)) {
-    throw new Error("Invalid mobile number");
-  }
-
+const getRegistrationDetails = async (database, mobile, referredByCode) => {
   if (referredByCode != null && typeof referredByCode !== "string") {
-    throw new Error("Enter a valid referral code");
+    throw authError("Enter a valid referral code", 400);
   }
   const normalizedReferralCode = referredByCode?.trim().toUpperCase() || null;
   if (normalizedReferralCode && normalizedReferralCode.length > 50) {
-    throw new Error("Referral codes must be 50 characters or fewer");
+    throw authError("Referral codes must be 50 characters or fewer", 400);
   }
   const referrer = normalizedReferralCode
-    ? await prisma.profile.findUnique({
+    ? await database.profile.findUnique({
         where: { referralCode: normalizedReferralCode },
         select: { userId: true },
       })
     : null;
   if (normalizedReferralCode && !referrer) {
-    throw new Error("Referral code was not found");
+    throw authError("Referral code was not found", 400);
   }
+  if (await database.user.findUnique({ where: { mobile } })) {
+    throw authError("Mobile number already registered", 409);
+  }
+  return { normalizedReferralCode, referrer };
+};
 
+const createRegisteredUser = async (
+  transaction,
+  mobile,
+  passwordHash,
+  referredByCode,
+  mobileVerified = false,
+) => {
+  const { normalizedReferralCode, referrer } = await getRegistrationDetails(
+    transaction,
+    mobile,
+    referredByCode,
+  );
+  const user = await transaction.user.create({
+    data: {
+      mobile,
+      passwordHash,
+      mobileVerified,
+      profile: {
+        create: {
+          fullName: "",
+          referralCode: `ARAINA-${generateRandomCode(6)}`,
+          referredByCode: normalizedReferralCode,
+        },
+      },
+    },
+    include: { profile: true },
+  });
+  if (referrer) {
+    await transaction.referral.create({
+      data: {
+        referrerUserId: referrer.userId,
+        referredUserId: user.id,
+        referralCodeUsed: normalizedReferralCode,
+      },
+    });
+  }
+  return user;
+};
+
+export const registerUser = async (mobile, password, referredByCode) => {
+  const cleanedPhone = cleanPhone(mobile);
+  if (!isValidIndianPhone(cleanedPhone)) {
+    throw new Error("Invalid mobile number");
+  }
   const passwordValidation = isValidPassword(password);
   if (!passwordValidation.isValid) {
     throw new Error("Password does not meet requirements");
   }
 
-  // Check if user already exists
-  const existingUser = await prisma.user.findFirst({
-    where: { mobile: cleanedPhone },
-  });
-
-  if (existingUser) {
-    throw new Error("Mobile number already registered");
-  }
-
-  // Hash password
   const passwordHash = await hashPassword(password);
-
-  // Create user with profile
-  const user = await prisma.$transaction(async (transaction) => {
-    const createdUser = await transaction.user.create({
-      data: {
-        mobile: cleanedPhone,
-        passwordHash,
-        profile: {
-          create: {
-            fullName: "", // Will be set during profile creation
-            referralCode: `ARAINA-${generateRandomCode(6)}`,
-            referredByCode: normalizedReferralCode,
-          },
-        },
-      },
-      include: { profile: true },
-    });
-    if (referrer) {
-      await transaction.referral.create({
-        data: {
-          referrerUserId: referrer.userId,
-          referredUserId: createdUser.id,
-          referralCodeUsed: normalizedReferralCode,
-        },
-      });
-    }
-    return createdUser;
-  });
+  const user = await prisma.$transaction((transaction) =>
+    createRegisteredUser(
+      transaction,
+      cleanedPhone,
+      passwordHash,
+      referredByCode,
+    ),
+  );
 
   return {
     userId: user.id,
@@ -157,45 +190,240 @@ export const registerUser = async (mobile, password, referredByCode) => {
   };
 };
 
-/**
- * Login user
- */
-export const loginUser = async (mobile, password) => {
-  const cleanedPhone = cleanPhone(mobile);
+const normalizeOtpMobile = (mobile) => {
+  if (typeof mobile !== "string" || !isValidIndianPhone(mobile)) {
+    throw authError("Enter a valid 10-digit Indian mobile number.", 400);
+  }
+  return cleanPhone(mobile);
+};
 
-  // Find user
-  const user = await prisma.user.findUnique({
-    where: { mobile: cleanedPhone },
-    include: { profile: true, addresses: { where: { isDefault: true }, take: 1 } },
+const issueOtp = async (mobile, purpose) => {
+  const now = new Date();
+  const existingOtp = await prisma.loginOtp.findUnique({ where: { mobile } });
+  if (existingOtp && existingOtp.resendAvailableAt > now) {
+    const seconds = Math.ceil(
+      (existingOtp.resendAvailableAt.getTime() - now.getTime()) / 1000,
+    );
+    throw authError(
+      `Please wait ${seconds} seconds before requesting another OTP.`,
+      429,
+    );
+  }
+
+  const otp = String(randomInt(100_000, 1_000_000));
+  const expiresAt = new Date(now.getTime() + LOGIN_OTP_LIFETIME_MS);
+  const resendAvailableAt = new Date(now.getTime() + LOGIN_OTP_RESEND_DELAY_MS);
+  const otpHash = hashLoginOtp(mobile, otp, purpose);
+
+  await prisma.loginOtp.upsert({
+    where: { mobile },
+    create: { mobile, purpose, otpHash, expiresAt, resendAvailableAt },
+    update: { purpose, otpHash, expiresAt, resendAvailableAt, attempts: 0 },
   });
 
-  if (!user) {
-    throw new Error("Invalid mobile number or password");
-  }
-
-  // Check if account is active
-  if (user.status !== "active") {
-    throw new Error("Account is not active");
-  }
-
-  // Verify password
-  const isPasswordValid = await comparePassword(password, user.passwordHash);
-  if (!isPasswordValid) {
-    throw new Error("Invalid mobile number or password");
+  try {
+    await sendFast2SmsOtp(mobile, otp);
+  } catch (error) {
+    await prisma.loginOtp.deleteMany({
+      where: { mobile, purpose, otpHash },
+    });
+    throw error;
   }
 
   return {
-    userId: user.id,
-    mobile: user.mobile,
-    mobileVerified: user.mobileVerified,
-    profile: user.profile
-      ? {
-          fullName: user.profile.fullName,
-          referralCode: user.profile.referralCode,
-          address: user.addresses[0] || null,
-        }
-      : null,
+    resendAfterSeconds: LOGIN_OTP_RESEND_DELAY_MS / 1000,
+    expiresInSeconds: LOGIN_OTP_LIFETIME_MS / 1000,
   };
+};
+
+export const requestLoginOtp = async (mobile) => {
+  const cleanedPhone = normalizeOtpMobile(mobile);
+  const user = await prisma.user.findUnique({
+    where: { mobile: cleanedPhone },
+    select: { id: true, status: true },
+  });
+
+  if (!user || user.status !== "active") {
+    throw authError("No active account found for this mobile number.", 401);
+  }
+  return issueOtp(cleanedPhone, "login");
+};
+
+export const requestRegistrationOtp = async (mobile) => {
+  const cleanedPhone = normalizeOtpMobile(mobile);
+  const existingUser = await prisma.user.findUnique({
+    where: { mobile: cleanedPhone },
+    select: { id: true },
+  });
+  if (existingUser) {
+    throw authError("Mobile number already registered. Please sign in instead.", 409);
+  }
+  return issueOtp(cleanedPhone, "register");
+};
+
+const getPendingOtp = async (mobile, otp, purpose) => {
+  const cleanedPhone = normalizeOtpMobile(mobile);
+  if (typeof otp !== "string" || !/^\d{6}$/.test(otp)) {
+    throw authError("Enter a valid 6-digit OTP.", 400);
+  }
+
+  const loginOtp = await prisma.loginOtp.findUnique({
+    where: { mobile: cleanedPhone },
+  });
+  if (!loginOtp || loginOtp.purpose !== purpose || loginOtp.expiresAt <= new Date()) {
+    if (loginOtp?.purpose === purpose && loginOtp.expiresAt <= new Date()) {
+      await prisma.loginOtp.deleteMany({
+        where: { mobile: cleanedPhone, purpose },
+      });
+    }
+    throw authError("OTP expired. Please request a new OTP.", 400);
+  }
+  if (loginOtp.attempts >= LOGIN_OTP_MAX_ATTEMPTS) {
+    throw authError("Too many invalid OTP attempts. Request a new OTP.", 429);
+  }
+
+  const expectedHash = Buffer.from(loginOtp.otpHash, "hex");
+  const submittedHash = Buffer.from(
+    hashLoginOtp(cleanedPhone, otp, purpose),
+    "hex",
+  );
+  if (!timingSafeEqual(expectedHash, submittedHash)) {
+    const attempt = await prisma.loginOtp.updateMany({
+      where: {
+        mobile: cleanedPhone,
+        purpose,
+        otpHash: loginOtp.otpHash,
+        attempts: { lt: LOGIN_OTP_MAX_ATTEMPTS },
+      },
+      data: { attempts: { increment: 1 } },
+    });
+    if (attempt.count === 0) {
+      throw authError("Too many invalid OTP attempts. Request a new OTP.", 429);
+    }
+    throw authError("Invalid OTP", 401);
+  }
+
+  return { cleanedPhone, loginOtp };
+};
+
+const consumeOtp = async (transaction, mobile, purpose, otpHash) => {
+  const consumed = await transaction.loginOtp.deleteMany({
+    where: {
+      mobile,
+      purpose,
+      otpHash,
+      expiresAt: { gt: new Date() },
+      attempts: { lt: LOGIN_OTP_MAX_ATTEMPTS },
+    },
+  });
+  if (consumed.count !== 1) {
+    throw authError("Invalid OTP", 401);
+  }
+};
+
+export const verifyLoginOtp = async (mobile, otp) => {
+  const { cleanedPhone, loginOtp } = await getPendingOtp(mobile, otp, "login");
+
+  return prisma.$transaction(async (transaction) => {
+    const account = await transaction.user.findUnique({
+      where: { mobile: cleanedPhone },
+      select: { id: true, status: true },
+    });
+    if (!account || account.status !== "active") {
+      throw authError("Account is not active", 401);
+    }
+
+    await consumeOtp(transaction, cleanedPhone, "login", loginOtp.otpHash);
+
+    const user = await transaction.user.update({
+      where: { id: account.id },
+      data: { mobileVerified: true },
+      include: {
+        profile: true,
+        addresses: { where: { isDefault: true }, take: 1 },
+      },
+    });
+
+    return {
+      userId: user.id,
+      mobile: user.mobile,
+      mobileVerified: user.mobileVerified,
+      profile: user.profile
+        ? {
+            fullName: user.profile.fullName,
+            referralCode: user.profile.referralCode,
+            address: user.addresses[0] || null,
+          }
+        : null,
+    };
+  });
+};
+
+export const verifyRegistrationOtp = async (mobile, otp, referredByCode) => {
+  const { cleanedPhone, loginOtp } = await getPendingOtp(
+    mobile,
+    otp,
+    "register",
+  );
+  const generatedPassword = `${randomBytes(32).toString("hex")}Aa1!`;
+  const passwordHash = await hashPassword(generatedPassword);
+
+  return prisma.$transaction(async (transaction) => {
+    await consumeOtp(transaction, cleanedPhone, "register", loginOtp.otpHash);
+    const user = await createRegisteredUser(
+        transaction,
+        cleanedPhone,
+        passwordHash,
+        referredByCode,
+        true,
+    );
+    return { userId: user.id, mobile: user.mobile };
+  });
+};
+
+export const requestOrderOtp = async (mobile) => {
+  const cleanedPhone = normalizeOtpMobile(mobile);
+  return issueOtp(cleanedPhone, "order");
+};
+
+export const verifyOrderOtp = async (mobile, otp) => {
+  const { cleanedPhone, loginOtp } = await getPendingOtp(mobile, otp, "order");
+
+  return prisma.$transaction(async (transaction) => {
+    const account = await transaction.user.findUnique({
+      where: { mobile: cleanedPhone },
+      select: { id: true, mobile: true, status: true },
+    });
+    if (account && account.status !== "active") {
+      throw authError("Account is not active", 401);
+    }
+
+    let passwordHash;
+    if (!account) {
+      const generatedPassword = `${randomBytes(32).toString("hex")}Aa1!`;
+      passwordHash = await hashPassword(generatedPassword);
+    }
+
+    await consumeOtp(transaction, cleanedPhone, "order", loginOtp.otpHash);
+
+    if (account) {
+      const user = await transaction.user.update({
+        where: { id: account.id },
+        data: { mobileVerified: true },
+        select: { id: true, mobile: true },
+      });
+      return { userId: user.id, mobile: user.mobile, isNewUser: false };
+    }
+
+    const user = await createRegisteredUser(
+      transaction,
+      cleanedPhone,
+      passwordHash,
+      null,
+      true,
+    );
+    return { userId: user.id, mobile: user.mobile, isNewUser: true };
+  });
 };
 
 /**
