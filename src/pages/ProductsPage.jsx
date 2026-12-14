@@ -1,9 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  ArrowRight,
-  Info,
-} from "lucide-react";
+import { ArrowRight, Info } from "lucide-react";
 import { Link } from "react-router-dom";
 import { PRODUCT_CONFIG } from "../portal/config/productConfig";
 import { formatCurrency } from "../portal/utils/formatters";
@@ -218,84 +215,6 @@ const ProductsPage = () => {
         </div>
       </section>
 
-      {/* ==================== PACK OPTIONS ==================== */}
-      <section className="border-b border-araina-pink/10 bg-gradient-to-b from-araina-white to-araina-pink/5 py-16 sm:py-20">
-        <div className="mx-auto max-w-7xl px-6">
-          <div className="mx-auto mb-10 max-w-2xl text-center sm:mb-12">
-            <span className="mb-4 block text-[10px] font-bold uppercase tracking-[0.3em] text-araina-pink">
-              Available Packs
-            </span>
-            <h2 className="mb-4 text-3xl font-bold tracking-tight sm:text-4xl">
-              Choose Your Pack
-            </h2>
-            <p className="text-sm leading-relaxed text-araina-black/65">
-              Explore our pack options and current prices.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {PRODUCT_CONFIG.quantities.map((pack) => {
-              const pricing = packPrices.find(
-                (option) => option.boxes === pack.boxes,
-              );
-              const hasPrice = Number.isFinite(pricing?.executiveRate);
-
-              return (
-                <article
-                  key={pack.boxes}
-                  className="flex flex-col rounded-2xl border border-araina-pink/15 bg-araina-white p-5 shadow-sm transition-shadow hover:shadow-md"
-                >
-                  <div className="mb-5 flex h-44 items-center justify-center rounded-xl bg-araina-pink/[0.04] p-3 sm:h-48">
-                    <img
-                      src={pack.image}
-                      alt={pack.packName}
-                      className="max-h-full w-full object-contain"
-                    />
-                  </div>
-                  <h3 className="text-lg font-bold text-araina-black">
-                    {pack.packName}
-                  </h3>
-                  <p className="mt-1 text-sm font-medium text-araina-black/65">
-                    {pack.boxes} {pack.boxes === 1 ? "Box" : "Boxes"}
-                  </p>
-                  <div className="mt-4 flex min-h-9 items-baseline gap-2">
-                    <span className="text-2xl font-bold text-araina-pink">
-                      {isLoadingPackPrices
-                        ? "Loading..."
-                        : hasPrice
-                          ? formatCurrency(pricing.executiveRate)
-                          : "Price unavailable"}
-                    </span>
-                    {hasPrice &&
-                      Number.isFinite(pricing.mrp) &&
-                      pricing.mrp > pricing.executiveRate && (
-                        <span className="text-sm text-araina-black/45 line-through">
-                          {formatCurrency(pricing.mrp)}
-                        </span>
-                      )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-
-          {packPriceError && (
-            <p className="mt-5 text-center text-sm text-red-600" role="alert">
-              {packPriceError}
-            </p>
-          )}
-
-          <div className="mt-9 text-center">
-            <Link
-              to="/portal/order-now"
-              className="inline-flex items-center gap-2 rounded-full bg-araina-pink px-8 py-4 text-xs font-bold uppercase tracking-widest text-araina-white shadow-md shadow-araina-pink/20 transition-all hover:bg-araina-pink/90 hover:shadow-lg"
-            >
-              Order Now <ArrowRight size={14} aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
-      </section>
-
       {/* ==================== PRODUCT HIGHLIGHTS & LIFESTYLE ==================== */}
       <section className="py-20 bg-araina-white">
         <div className="max-w-7xl mx-auto px-6">
@@ -393,6 +312,84 @@ const ProductsPage = () => {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ==================== PACK OPTIONS ==================== */}
+      <section className="border-b border-araina-pink/10 bg-gradient-to-b from-araina-white to-araina-pink/5 py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-6">
+          <div className="mx-auto mb-10 max-w-2xl text-center sm:mb-12">
+            <span className="mb-4 block text-[10px] font-bold uppercase tracking-[0.3em] text-araina-pink">
+              Available Packs
+            </span>
+            <h2 className="mb-4 text-3xl font-bold tracking-tight sm:text-4xl">
+              Choose Your Pack
+            </h2>
+            <p className="text-sm leading-relaxed text-araina-black/65">
+              Explore our pack options and current prices.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {PRODUCT_CONFIG.quantities.map((pack) => {
+              const pricing = packPrices.find(
+                (option) => option.boxes === pack.boxes,
+              );
+              const hasPrice = Number.isFinite(pricing?.executiveRate);
+
+              return (
+                <article
+                  key={pack.boxes}
+                  className="flex flex-col rounded-2xl border border-araina-pink/15 bg-araina-white p-5 shadow-sm transition-shadow hover:shadow-md"
+                >
+                  <div className="mb-5 flex h-44 items-center justify-center rounded-xl bg-araina-pink/[0.04] p-3 sm:h-48">
+                    <img
+                      src={pack.image}
+                      alt={pack.packName}
+                      className="max-h-full w-full object-contain"
+                    />
+                  </div>
+                  <h3 className="text-lg font-bold text-araina-black">
+                    {pack.packName}
+                  </h3>
+                  <p className="mt-1 text-sm font-medium text-araina-black/65">
+                    {pack.boxes} {pack.boxes === 1 ? "Box" : "Boxes"}
+                  </p>
+                  <div className="mt-4 flex min-h-9 items-baseline gap-2">
+                    <span className="text-2xl font-bold text-araina-pink">
+                      {isLoadingPackPrices
+                        ? "Loading..."
+                        : hasPrice
+                          ? formatCurrency(pricing.executiveRate)
+                          : "Price unavailable"}
+                    </span>
+                    {hasPrice &&
+                      Number.isFinite(pricing.mrp) &&
+                      pricing.mrp > pricing.executiveRate && (
+                        <span className="text-sm text-araina-black/45 line-through">
+                          {formatCurrency(pricing.mrp)}
+                        </span>
+                      )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {packPriceError && (
+            <p className="mt-5 text-center text-sm text-red-600" role="alert">
+              {packPriceError}
+            </p>
+          )}
+
+          <div className="mt-9 text-center">
+            <Link
+              to="/portal/order-now"
+              className="inline-flex items-center gap-2 rounded-full bg-araina-pink px-8 py-4 text-xs font-bold uppercase tracking-widest text-araina-white shadow-md shadow-araina-pink/20 transition-all hover:bg-araina-pink/90 hover:shadow-lg"
+            >
+              Order Now <ArrowRight size={14} aria-hidden="true" />
+            </Link>
           </div>
         </div>
       </section>
