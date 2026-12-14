@@ -43,10 +43,10 @@ const applyPrismaMigrations = async () => {
     new URL("../node_modules/prisma/build/index.js", import.meta.url),
   );
   const serverDirectory = fileURLToPath(new URL("..", import.meta.url));
-  const { stdout, stderr } = await execFileAsync(
+  const { stdout = "", stderr = "" } = await execFileAsync(
     process.execPath,
     [prismaCliPath, "migrate", "deploy"],
-    { cwd: serverDirectory, env: process.env },
+    { cwd: serverDirectory, env: process.env, encoding: "utf8" },
   );
 
   if (stdout.trim()) console.log(stdout.trim());
