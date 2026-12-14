@@ -789,7 +789,7 @@ const OrdersPage = () => {
                           <img
                             src={pack?.image || PRODUCT_CONFIG.image}
                             alt={tier.packName || pack?.packName || "Araina pack"}
-                            className="mb-3 h-24 w-full rounded-lg object-contain sm:h-32"
+                            className="mb-3 h-24 w-full rounded-lg bg-araina-pink/[0.04] object-contain sm:h-32"
                           />
                           <span className="block text-sm font-bold text-araina-black sm:text-base">
                             {tier.packName || pack?.packName}
