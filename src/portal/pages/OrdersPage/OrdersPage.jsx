@@ -794,8 +794,8 @@ const OrdersPage = () => {
                           <span className="block text-sm font-bold text-araina-black sm:text-base">
                             {tier.packName || pack?.packName}
                           </span>
-                          <span className="mt-1 block text-[10px] text-araina-black/55">
-                            {tier.quantityLabel || pack?.quantityLabel}
+                          <span className="mt-1 block text-sm font-semibold text-araina-black sm:text-base">
+                            {tier.boxes} {tier.boxes === 1 ? "Box" : "Boxes"}
                           </span>
                           <span className="mt-3 block text-[10px] text-araina-black/50 line-through">
                             MRP {formatCurrency(tier.mrp)}
