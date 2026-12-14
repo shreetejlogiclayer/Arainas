@@ -2,9 +2,13 @@ import express from "express";
 import cors from "cors";
 import session from "express-session";
 import { PrismaClient } from "@prisma/client";
+import { execFile } from "node:child_process";
 import path from "node:path";
+import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { PrismaSessionStore } from "./services/prismaSessionStore.js";
+
+const execFileAsync = promisify(execFile);
 
 if (process.env.NODE_ENV !== "production") {
   const { default: dotenv } = await import("dotenv");
@@ -33,6 +37,21 @@ const frontendIndexPath = path.join(frontendDistPath, "index.html");
 let databaseReady = false;
 let shutdownRequested = false;
 let databaseRetryTimer;
+
+const applyPrismaMigrations = async () => {
+  const prismaCliPath = fileURLToPath(
+    new URL("../node_modules/prisma/build/index.js", import.meta.url),
+  );
+  const serverDirectory = fileURLToPath(new URL("..", import.meta.url));
+  const { stdout, stderr } = await execFileAsync(
+    process.execPath,
+    [prismaCliPath, "migrate", "deploy"],
+    { cwd: serverDirectory, env: process.env },
+  );
+
+  if (stdout.trim()) console.log(stdout.trim());
+  if (stderr.trim()) console.warn(stderr.trim());
+};
 
 if (NODE_ENV === "production") {
   app.set("trust proxy", 1);
@@ -195,6 +214,7 @@ export const initializeDatabase = async () => {
         }
       }
     }
+    await applyPrismaMigrations();
     await prisma.$connect();
     await ensureDefaultOrderCatalog();
     databaseReady = true;

@@ -309,7 +309,7 @@ Example Render configuration:
 - Build command: `npm install`
 - Start command: `npm start`
 
-The backend `prestart` script applies pending Prisma migrations before the server starts.
+The backend applies pending Prisma migrations during startup before it marks the database ready.
 
 ## Future Integrations
 
