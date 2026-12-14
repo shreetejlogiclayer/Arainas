@@ -306,8 +306,10 @@ FRONTEND_URL=https://your-domain.com
 
 Example Render configuration:
 
-- Build command: `npm install && npx prisma migrate deploy`
+- Build command: `npm install`
 - Start command: `npm start`
+
+The backend `prestart` script applies pending Prisma migrations before the server starts.
 
 ## Future Integrations
 

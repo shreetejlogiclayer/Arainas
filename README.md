@@ -31,7 +31,7 @@ Deploy the repository as one Node.js application for `arainas.com`. Do not deplo
 - **Build command:** `npm install --include=dev && npm run build`
 - **Start command:** `npm start`
 - **Application root:** repository root
-- **Application entry point (if requested):** `server/src/index.js` (preferred); `server.js` is a root-level compatibility entry for platforms configured to use that default.
+- **Application entry point:** `npm start` (runs pending database migrations before starting the server)
 - **Frontend build output:** `dist`
 - **API:** same-origin `/api`
 
@@ -56,15 +56,15 @@ Set these in the Hostinger Node.js application settings, not in source control:
 
 Use the exact prefixed database name and database user shown in hPanel. URL-encode special characters in the database password. Keep the database password, session/JWT secrets, and payment secrets private.
 
-Before deploying, back up the production database, then apply committed migrations with:
+The `npm start` command applies committed Prisma migrations before starting the server. Back up the production database before deploying. To apply migrations manually instead:
 
 ```sh
 npm run migrate:deploy --prefix server
 ```
 
-Do not run development migrations against production. The application connects to MySQL and ensures the default order catalog during startup; it does not automatically apply schema migrations.
+Do not run development migrations against production. The application connects to MySQL and ensures the default order catalog during startup.
 
-Back up the production database, set the production environment in Hostinger, and apply all pending migrations before switching traffic.
+Set the production environment in Hostinger and ensure `DATABASE_URL` is available to the start command so pending migrations can be applied before the server starts.
 
 ### Post-deployment checks
 
