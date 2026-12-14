@@ -241,7 +241,7 @@ const Navbar = ({ activeSection, setActiveSection }) => {
 
           {/* ==================== DESKTOP JOIN CTA ==================== */}
           <div className="hidden xl:flex flex-shrink-0">
-            {/* <Link
+            <Link
               to="/portal/order-now"
               className="
                 araina-heartbeat
@@ -268,19 +268,19 @@ const Navbar = ({ activeSection, setActiveSection }) => {
             >
               <ShoppingBag size={14} aria-hidden="true" />
               Order Now
-            </Link> */}
+            </Link>
           </div>
 
           {/* ==================== MOBILE JOIN CTA ==================== */}
           <div className="xl:hidden mr-1 flex flex-shrink-0">
-            {/* <Link
+            <Link
               to="/portal/order-now"
               onClick={() => setIsOpen(false)}
               className="araina-heartbeat inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-araina-pink px-2 py-2 text-[9px] font-semibold uppercase tracking-wide text-araina-white shadow-md shadow-araina-pink/20 transition-all duration-300 hover:bg-araina-pink/90 hover:shadow-lg min-[360px]:px-2.5 min-[360px]:text-[10px] sm:px-3 sm:text-xs"
             >
               <ShoppingBag size={12} aria-hidden="true" />
               Order Now
-            </Link> */}
+            </Link>
           </div>
 
           {/* ==================== MOBILE MENU TOGGLE ==================== */}
