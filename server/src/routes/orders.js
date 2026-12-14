@@ -57,6 +57,17 @@ router.post("/payu/callback", async (req, res) => {
   await redirectPayuCallback(res, req.body);
 });
 
+router.get("/catalog", async (req, res) => {
+  try {
+    res.json({ success: true, data: await getOrderCatalog() });
+  } catch (error) {
+    console.error("Failed to load order catalog:", error);
+    res.status(500).json({
+      error: { status: 500, message: "Unable to load available products." },
+    });
+  }
+});
+
 router.use(sessionAuthMiddleware);
 
 router.get("/payment-config", (req, res) => {
@@ -79,17 +90,6 @@ router.get("/payment-config", (req, res) => {
             ? "Online payment is temporarily unavailable. Please try again later."
             : error?.message || "We couldn’t load payment options. Please try again.",
       },
-    });
-  }
-});
-
-router.get("/catalog", async (req, res) => {
-  try {
-    res.json({ success: true, data: await getOrderCatalog() });
-  } catch (error) {
-    console.error("Failed to load order catalog:", error);
-    res.status(500).json({
-      error: { status: 500, message: "Unable to load available products." },
     });
   }
 });
