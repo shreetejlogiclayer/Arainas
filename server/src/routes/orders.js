@@ -44,6 +44,9 @@ const redirectPayuCallback = async (res, callbackFields) => {
     ? result.status
     : "pending";
   frontendUrl.searchParams.set("payment", status);
+  if (status === "success") {
+    frontendUrl.searchParams.set("tab", "order-history");
+  }
   if (result.orderNumber) {
     frontendUrl.searchParams.set("order", result.orderNumber);
   }

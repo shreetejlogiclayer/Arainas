@@ -178,7 +178,10 @@ const OrdersPage = () => {
   const paymentReturnReady = useRef(!paymentStatus);
   const paymentReturnNavigationStarted = useRef(false);
   const [activeTab, setActiveTab] = useState(
-    paymentStatus && paymentStatus !== "failed" ? "order-history" : "place-order",
+    paymentStatus === "success" ||
+      new URLSearchParams(window.location.search).get("tab") === "order-history"
+      ? "order-history"
+      : "place-order",
   );
   const [user, setUser] = useState(null);
   const [paymentConfig, setPaymentConfig] = useState({ enabled: false });
@@ -269,7 +272,7 @@ const OrdersPage = () => {
         setActiveTab("order-history");
         setRecentOrderNumber(verifiedOrder.orderNumber);
         setPaymentFeedback(
-          "Your payment is confirmed and your order is complete.",
+          "Order placed successfully — payment successful.",
         );
       } else {
         const latestSuccessfulOrder = orderHistory.find(
@@ -278,10 +281,14 @@ const OrdersPage = () => {
         if (latestSuccessfulOrder) {
           setActiveTab("order-history");
           setRecentOrderNumber(latestSuccessfulOrder.orderNumber);
+          setPaymentFeedback(
+            "Order placed successfully — payment successful.",
+          );
+        } else {
+          setPaymentFeedback(
+            "We’re still confirming your payment. Your order will appear here once it’s verified. Please don’t pay again yet.",
+          );
         }
-        setPaymentFeedback(
-          "We’re still confirming your payment. Your order will appear here once it’s verified. Please don’t pay again yet.",
-        );
       }
     }
     const initialProduct = availableProducts[0];
@@ -374,6 +381,13 @@ const OrdersPage = () => {
 
   useEffect(() => {
     if (!paymentStatus || paymentReturnNavigationStarted.current) return;
+
+    if (paymentStatus === "success") {
+      paymentReturnReady.current = true;
+      setActiveTab("order-history");
+      setRecentOrderNumber(paymentOrderNumber);
+      return;
+    }
 
     const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (
