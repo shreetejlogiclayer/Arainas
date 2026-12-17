@@ -152,9 +152,9 @@ const defaultProduct = {
       boxes: 6,
       packName: "Power Pack",
       quantityLabel: "6 Boxes",
-      pricePerBox: 170,
+      pricePerBox: 180,
       mrp: 1320,
-      discount: 300,
+      discount: 240,
     },
     {
       boxes: 20,
