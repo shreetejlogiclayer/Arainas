@@ -1,0 +1,8 @@
+ALTER TABLE `Profile`
+  ADD COLUMN `referralPoints` INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN `referralCodeUsedForOrder` BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE `Order`
+  ADD COLUMN `referralDiscount` INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN `pointsRedeemed` INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN `referralCodeUsed` VARCHAR(50) NULL;

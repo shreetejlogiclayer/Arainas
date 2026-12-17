@@ -151,7 +151,7 @@ table{width:100%;border-collapse:collapse;margin:16px 0 24px}th{text-align:left;
 <header class="top"><div><img class="brand-logo" src="/assets/logo/araina-logo-dark.png" alt="ARAINA — Empowering To Rise"><p><strong>${escapeHtml(COMPANY_INFO.name)}</strong><br><span class="muted">${escapeHtml(COMPANY_INFO.address)}<br>${escapeHtml(COMPANY_INFO.phone)}</span></p></div><div class="right"><div class="title">ORDER RECEIPT</div><div class="number">#${escapeHtml(order.orderNumber)}</div><div class="muted">${escapeHtml(formatDateTime(order.createdAt))}</div></div></header>
 <section class="people"><div class="card"><p class="label">Ordered by</p><div class="person">${escapeHtml(order.orderedByName)}</div><div class="info">${escapeHtml(formatPhone(order.orderedByMobile || ""))}</div></div><div class="card"><p class="label">Ordered for · ${order.recipientType === "other" ? "Someone else" : "Myself"}</p><div class="person">${escapeHtml(recipient.name || order.deliveryRecipientName)}</div><div class="info">${escapeHtml(formatPhone(recipient.mobile || ""))}${recipient.alternateMobile ? ` · Alt: ${escapeHtml(formatPhone(recipient.alternateMobile))}` : ""}</div><div class="info">${addressHtml}</div></div></section>
 <p class="label">Order details</p><table><thead><tr><th>Product</th><th>Package</th><th>Rate / box</th><th>Amount</th></tr></thead><tbody><tr><td><strong>${escapeHtml(item.product || "Araina Sanitary Pads")}</strong></td><td>${escapeHtml(getPackageLabel(item))}</td><td>${escapeHtml(formatCurrency(item.pricePerBox || 0))}</td><td>${escapeHtml(formatCurrency(item.subtotal || 0))}</td></tr></tbody></table>
-<div class="total"><div class="sum"><span>Subtotal</span><strong>${escapeHtml(formatCurrency(order.subtotal))}</strong></div>${order.discount ? `<div class="sum"><span>Coupon discount</span><strong>−${escapeHtml(formatCurrency(order.discount))}</strong></div>` : ""}${order.deliveryMethod === "courier" ? `<div class="sum"><span>Courier charges</span><strong>${deliveryCharges > 0 ? escapeHtml(formatCurrency(deliveryCharges)) : "Free delivery"}</strong></div>` : ""}<div class="sum grand"><span>Amount to pay</span><span>${escapeHtml(formatCurrency(order.total))}</span></div></div>
+<div class="total"><div class="sum"><span>Subtotal</span><strong>${escapeHtml(formatCurrency(order.subtotal))}</strong></div>${order.referralDiscount ? `<div class="sum"><span>Referral code discount</span><strong>−${escapeHtml(formatCurrency(order.referralDiscount))}</strong></div>` : ""}${order.pointsRedeemed ? `<div class="sum"><span>Wallet points redeemed</span><strong>−${escapeHtml(formatCurrency(order.pointsRedeemed))}</strong></div>` : ""}${order.deliveryMethod === "courier" ? `<div class="sum"><span>Courier charges</span><strong>${deliveryCharges > 0 ? escapeHtml(formatCurrency(deliveryCharges)) : "Free delivery"}</strong></div>` : ""}<div class="sum grand"><span>Amount to pay</span><span>${escapeHtml(formatCurrency(order.total))}</span></div></div>
 ${order.deliveryMethod === "courier" ? `<div class="status">The parcel will be delivered by courier within 4-5 days.</div>` : ""}
 <div class="status"><strong>Delivery method:</strong> ${escapeHtml(getDeliveryMethodLabel(order.deliveryMethod))} · <strong>Order status:</strong> ${escapeHtml(order.orderStatus)} · <strong>Payment:</strong> ${escapeHtml(paymentStatus)}</div>
 ${paymentDetails}
@@ -187,8 +187,8 @@ const OrdersPage = () => {
   const [receiptOrder, setReceiptOrder] = useState(null);
   const [catalog, setCatalog] = useState([]);
   const [orders, setOrders] = useState([]);
-  const [coupons, setCoupons] = useState([]);
-  const [selectedCouponId, setSelectedCouponId] = useState("");
+  const [referralCode, setReferralCode] = useState("");
+  const [redeemPoints, setRedeemPoints] = useState("");
   const [selectedProductId, setSelectedProductId] = useState("");
   const [selectedBoxes, setSelectedBoxes] = useState("");
   const [deliveryMethod, setDeliveryMethod] = useState("courier");
@@ -206,21 +206,18 @@ const OrdersPage = () => {
   const subtotal = selectedTier
     ? selectedTier.boxes * selectedTier.pricePerBox
     : 0;
-  const selectedCoupon = coupons.find(
-    (coupon) => coupon.id === selectedCouponId,
-  );
-  const discount = selectedCoupon
-    ? Math.min(
-        subtotal,
-        selectedCoupon.discountType === "percentage"
-          ? Math.round((subtotal * selectedCoupon.discountValue) / 100)
-          : selectedCoupon.discountValue,
-      )
-    : 0;
+  const referralDiscount = referralCode.trim() ? selectedTier?.boxes * 5 || 0 : 0;
+  const referralPoints = Number(user?.profile?.referralPoints) || 0;
   const deliveryCharges = getCourierDeliveryCharges(
     deliveryMethod,
     selectedTier?.boxes || 0,
   );
+  const pointsRedeemed = Math.min(
+    Number.isFinite(Number(redeemPoints)) ? Math.max(0, Number(redeemPoints)) : 0,
+    referralPoints,
+    Math.max(0, subtotal - referralDiscount + deliveryCharges),
+  );
+  const discount = referralDiscount + pointsRedeemed;
   const total = subtotal - discount + deliveryCharges;
   const orderRecipientType = deliveryMethod === "hand" ? "self" : recipientType;
 
@@ -229,20 +226,17 @@ const OrdersPage = () => {
       account,
       availableProducts,
       orderHistory,
-      availableCoupons,
       paymentOptions,
     ] = await Promise.all([
       requestPortalJson("/api/auth/me"),
       requestPortalJson("/api/orders/catalog"),
       requestPortalJson("/api/orders"),
-      requestPortalJson("/api/orders/coupons"),
       requestPortalJson("/api/orders/payment-config"),
     ]);
     if (
       !account ||
       !Array.isArray(availableProducts) ||
       !Array.isArray(orderHistory) ||
-      !Array.isArray(availableCoupons) ||
       !paymentOptions ||
       typeof paymentOptions !== "object"
     ) {
@@ -253,7 +247,6 @@ const OrdersPage = () => {
     setUser(account);
     setCatalog(availableProducts);
     setOrders(orderHistory);
-    setCoupons(availableCoupons);
     setPaymentConfig(paymentOptions);
     const params = new URLSearchParams(window.location.search);
     if (params.get("payment") === "success") {
@@ -302,8 +295,11 @@ const OrdersPage = () => {
             if (typeof draft.selectedBoxes === "string") {
               setSelectedBoxes(draft.selectedBoxes);
             }
-            if (typeof draft.selectedCouponId === "string") {
-              setSelectedCouponId(draft.selectedCouponId);
+            if (typeof draft.referralCode === "string") {
+              setReferralCode(draft.referralCode);
+            }
+            if (typeof draft.redeemPoints === "string") {
+              setRedeemPoints(draft.redeemPoints);
             }
             if (["hand", "courier"].includes(draft.deliveryMethod)) {
               setDeliveryMethod(draft.deliveryMethod);
@@ -567,7 +563,8 @@ const OrdersPage = () => {
     const draft = {
       selectedProductId,
       selectedBoxes,
-      selectedCouponId,
+      referralCode,
+      redeemPoints,
       deliveryMethod,
       recipientType,
       recipient,
@@ -587,7 +584,8 @@ const OrdersPage = () => {
           boxes: selectedTier.boxes,
           recipientType: orderRecipientType,
           deliveryMethod,
-          ...(selectedCouponId && { couponId: selectedCouponId }),
+          referralCode: referralCode.trim(),
+          redeemPoints: pointsRedeemed,
           ...(orderRecipientType === "other" && {
             recipient: {
               fullName: recipient.fullName.trim(),
@@ -1081,6 +1079,51 @@ const OrdersPage = () => {
                   )}
                 </section>
 
+                <section className="rounded-2xl border border-araina-pink/15 bg-white p-5 shadow-sm sm:p-7">
+                  <h2 className="font-semibold uppercase tracking-wider text-araina-black">
+                    Referral and rewards
+                  </h2>
+                  <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <label className="text-xs font-semibold uppercase tracking-wider text-araina-black/75">
+                      Referral code <span className="font-normal normal-case">(optional)</span>
+                      <input
+                        type="text"
+                        value={referralCode}
+                        onChange={(event) =>
+                          setReferralCode(event.target.value.toUpperCase())
+                        }
+                        placeholder="Enter referral code"
+                        className={`${inputClass} mt-2`}
+                        disabled={Boolean(user?.profile?.referredByCode || user?.profile?.referralCodeUsedForOrder)}
+                      />
+                    </label>
+                    <label className="text-xs font-semibold uppercase tracking-wider text-araina-black/75">
+                      Redeem wallet points
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          type="number"
+                          min="0"
+                          max={Math.min(
+                            referralPoints,
+                            Math.max(0, subtotal - referralDiscount + deliveryCharges),
+                          )}
+                          value={redeemPoints}
+                          onChange={(event) =>
+                            setRedeemPoints(
+                              event.target.value.replace(/\D/g, "").slice(0, 6),
+                            )
+                          }
+                          placeholder="0"
+                          className={`${inputClass} flex-1`}
+                        />
+                        <span className="flex items-center rounded-lg border border-araina-pink/10 px-3 text-xs font-semibold normal-case text-araina-black/60">
+                          {referralPoints} available
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+                </section>
+
                 <section className="rounded-2xl border border-araina-pink/15 bg-gradient-to-br from-araina-pink/[0.04] to-araina-blue/[0.04] p-5 sm:p-7">
                   <h2 className="font-semibold uppercase tracking-wider text-araina-black">
                     Order summary
@@ -1153,43 +1196,27 @@ const OrdersPage = () => {
                         </p>
                       </>
                     )}
-                    {coupons.length > 0 && (
-                      <label className="block text-xs font-semibold text-araina-black/75">
-                        Apply a coupon
-                        <select
-                          value={selectedCouponId}
-                          onChange={(event) =>
-                            setSelectedCouponId(event.target.value)
-                          }
-                          className={`${inputClass} mt-2`}
-                        >
-                          <option value="">No coupon</option>
-                          {coupons.map((coupon) => (
-                            <option key={coupon.id} value={coupon.id}>
-                              {coupon.discountType === "percentage"
-                                ? `${coupon.discountValue}% off`
-                                : `${formatCurrency(coupon.discountValue)} off`}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    {discount > 0 && (
+                    {subtotal > 0 && (
                       <p className="flex justify-between text-sm">
                         <span className="text-araina-black/60">
-                          Subtotal before discount ({selectedTier?.boxes || 0} ×{" "}
-                          {formatCurrency(selectedTier?.pricePerBox || 0)} per
-                          box)
+                          Subtotal ({selectedTier?.boxes || 0} ×{" "}
+                          {formatCurrency(selectedTier?.pricePerBox || 0)} per box)
                         </span>
                         <span className="font-semibold">
                           {formatCurrency(subtotal)}
                         </span>
                       </p>
                     )}
-                    {discount > 0 && (
+                    {referralDiscount > 0 && (
                       <p className="flex justify-between text-sm text-green-700">
-                        <span>Coupon discount</span>
-                        <span>−{formatCurrency(discount)}</span>
+                        <span>Referral code discount</span>
+                        <span>−{formatCurrency(referralDiscount)}</span>
+                      </p>
+                    )}
+                    {pointsRedeemed > 0 && (
+                      <p className="flex justify-between text-sm text-green-700">
+                        <span>Wallet points redeemed</span>
+                        <span>−{formatCurrency(pointsRedeemed)}</span>
                       </p>
                     )}
                     <p className="flex justify-between border-t border-araina-pink/15 pt-3">
@@ -1199,8 +1226,8 @@ const OrdersPage = () => {
                       </span>
                     </p>
                     <p className="text-xs text-araina-black/50">
-                      Pay securely through PayU. Your coupon is reserved while
-                      checkout is in progress and released if payment fails.
+                      Pay securely through PayU. Your referral discount and wallet
+                      points are applied to this order.
                     </p>
                   </div>
                 </section>
@@ -1331,10 +1358,16 @@ const OrdersPage = () => {
                       <span>Subtotal</span>
                       <span>{formatCurrency(receiptOrder.subtotal)}</span>
                     </div>
-                    {receiptOrder.discount > 0 && (
+                    {receiptOrder.referralDiscount > 0 && (
                       <div className="flex justify-between text-green-700">
-                        <span>Coupon discount</span>
-                        <span>−{formatCurrency(receiptOrder.discount)}</span>
+                        <span>Referral code discount</span>
+                        <span>−{formatCurrency(receiptOrder.referralDiscount)}</span>
+                      </div>
+                    )}
+                    {receiptOrder.pointsRedeemed > 0 && (
+                      <div className="flex justify-between text-green-700">
+                        <span>Wallet points redeemed</span>
+                        <span>−{formatCurrency(receiptOrder.pointsRedeemed)}</span>
                       </div>
                     )}
                     {receiptOrder.deliveryMethod === "courier" && (

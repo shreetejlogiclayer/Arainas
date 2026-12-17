@@ -1,10 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import {
-  prisma,
-  refreshReferralCouponsForOrder,
-} from "./authService.js";
+import { prisma } from "./authService.js";
 import { cleanPhone, isValidIndianPhone } from "../utils/validators.js";
-import { calculateCouponDiscount } from "../utils/crypto.js";
 import {
   amountToPaise,
   createPayuCheckout,
@@ -44,15 +40,60 @@ const failedPayuStatuses = new Set([
 ]);
 const getCourierDeliveryCharges = (deliveryMethod, boxes) =>
   deliveryMethod === "courier" && boxes === 20 ? 99 : 0;
-const refreshReferralRewards = async (userId) => {
-  try {
-    await refreshReferralCouponsForOrder(userId);
-  } catch (error) {
-    console.error("Could not refresh referral coupons after order payment:", {
-      userId,
-      code: error?.code,
-    });
+
+const applyReferralRewards = async (transaction, userId, boxes, referralCodeUsed) => {
+  if (!referralCodeUsed) return;
+
+  const profile = await transaction.profile.findUnique({
+    where: { userId },
+  });
+  if (
+    !profile ||
+    profile.referralCodeUsedForOrder ||
+    profile.referredByCode
+  ) {
+    return;
   }
+
+  const referrerProfile = await transaction.profile.findUnique({
+    where: { referralCode: referralCodeUsed },
+  });
+  if (!referrerProfile || referrerProfile.userId === userId) return;
+
+  await transaction.profile.update({
+    where: { userId },
+    data: {
+      referredByCode: referralCodeUsed,
+      referralCodeUsedForOrder: true,
+    },
+  });
+  await transaction.profile.update({
+    where: { userId: referrerProfile.userId },
+    data: { referralPoints: { increment: 20 * boxes } },
+  });
+  await transaction.referral.upsert({
+    where: {
+      referrerUserId_referredUserId: {
+        referrerUserId: referrerProfile.userId,
+        referredUserId: userId,
+      },
+    },
+    update: {
+      referralCodeUsed: referralCodeUsed,
+      status: "completed",
+      completedAt: new Date(),
+    },
+    create: {
+      referrerUserId: referrerProfile.userId,
+      referredUserId: userId,
+      referralCodeUsed,
+      status: "completed",
+      completedAt: new Date(),
+    },
+  });
+};
+const refreshReferralRewards = async (userId) => {
+  void userId;
 };
 const defaultProduct = {
   name: "Araina Sanitary Pads",
@@ -148,6 +189,9 @@ const serializeOrder = (order) => ({
   deliveryRecipientName: order.deliveryRecipientName,
   subtotal: order.subtotal,
   discount: order.discount,
+  referralDiscount: order.referralDiscount || 0,
+  pointsRedeemed: order.pointsRedeemed || 0,
+  referralCodeUsed: order.referralCodeUsed || null,
   deliveryCharges: order.deliveryCharges || 0,
   total: order.total,
   couponId: order.couponId,
@@ -222,7 +266,6 @@ export const getOrderCatalog = async () => {
 
 export const getAvailableCoupons = async (userId) => {
   await releaseExpiredPayuCouponReservations();
-  await refreshReferralCouponsForOrder(userId);
   return prisma.coupon.findMany({
     where: {
       userId,
@@ -347,7 +390,13 @@ export const updateOrderPricing = async (prices) => {
 };
 
 const prepareOrderDetails = async (userId, input) => {
-  const { boxes, recipientType, couponId } = input;
+  const { boxes, recipientType } = input;
+  const referralCode =
+    typeof input.referralCode === "string"
+      ? input.referralCode.trim().toUpperCase()
+      : "";
+  const redeemPoints =
+    Number.isInteger(input.redeemPoints) ? input.redeemPoints : 0;
   const deliveryMethod = input.deliveryMethod ?? "courier";
   const [product, tier, user] = await Promise.all([
     prisma.product.findFirst({
@@ -383,10 +432,6 @@ const prepareOrderDetails = async (userId, input) => {
   if (deliveryMethod === "hand" && recipientType !== "self") {
     throw new Error("By Hand orders must be for yourself");
   }
-  if (couponId != null && (typeof couponId !== "string" || !couponId)) {
-    throw new Error("Select a valid coupon");
-  }
-
   if (!product) throw new Error("The selected product is unavailable");
   if (!tier) throw new Error("Selected quantity is unavailable");
   if (!user || user.status !== "active") {
@@ -449,10 +494,46 @@ const prepareOrderDetails = async (userId, input) => {
     throw new Error("Selected package is unavailable");
   }
   const deliveryCharges = getCourierDeliveryCharges(deliveryMethod, tier.boxes);
+  if (redeemPoints < 0) {
+    throw new Error("Enter a valid points amount");
+  }
+  if (redeemPoints > (user.profile?.referralPoints || 0)) {
+    throw new Error("You do not have enough referral points");
+  }
+
+  let referralCodeUsed = null;
+  let referralDiscount = 0;
+  if (referralCode) {
+    if (
+      user.profile?.referralCodeUsedForOrder ||
+      user.profile?.referredByCode
+    ) {
+      throw new Error("This account has already used a referral code");
+    }
+    if (referralCode === user.profile?.referralCode) {
+      throw new Error("You cannot use your own referral code");
+    }
+    const referrer = await prisma.profile.findUnique({
+      where: { referralCode },
+    });
+    if (!referrer) {
+      throw new Error("Referral code was not found");
+    }
+    referralCodeUsed = referralCode;
+    referralDiscount = tier.boxes * 5;
+  }
+
+  const availableAfterReferral =
+    subtotal - referralDiscount + deliveryCharges;
+  const pointsRedeemed = Math.min(redeemPoints, Math.max(0, availableAfterReferral));
+  if (redeemPoints !== pointsRedeemed) {
+    throw new Error("Points cannot exceed the order amount");
+  }
+
   return {
     boxes,
     recipientType,
-    couponId,
+    couponId: null,
     deliveryMethod,
     product,
     tier,
@@ -463,6 +544,9 @@ const prepareOrderDetails = async (userId, input) => {
     address,
     subtotal,
     deliveryCharges,
+    referralCodeUsed,
+    referralDiscount,
+    pointsRedeemed,
   };
 };
 
@@ -475,7 +559,6 @@ export const createOrder = async (userId, input) => {
   }
   const {
     recipientType,
-    couponId,
     deliveryMethod,
     product,
     tier,
@@ -485,54 +568,29 @@ export const createOrder = async (userId, input) => {
     address,
     subtotal,
     deliveryCharges,
+    referralCodeUsed,
+    referralDiscount,
+    pointsRedeemed,
   } = await prepareOrderDetails(userId, input);
   const orderId = randomUUID();
   const savedProof = await savePaymentProof(paymentProof);
   let order;
   try {
     order = await prisma.$transaction(async (transaction) => {
-      let coupon = null;
-      let discount = 0;
-      if (couponId) {
-        coupon = await transaction.coupon.findFirst({
+      const discount = referralDiscount + pointsRedeemed;
+      if (subtotal - discount + deliveryCharges <= 0) {
+        throw new Error("The order total must be greater than zero.");
+      }
+      if (pointsRedeemed > 0) {
+        const pointsUpdate = await transaction.profile.updateMany({
           where: {
-            id: couponId,
             userId,
-            status: "available",
-            orderId: null,
-            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+            referralPoints: { gte: pointsRedeemed },
           },
+          data: { referralPoints: { decrement: pointsRedeemed } },
         });
-        if (!coupon) throw new Error("That coupon is no longer available");
-        discount = Math.max(
-          0,
-          Math.min(
-            subtotal,
-            calculateCouponDiscount(
-              subtotal,
-              coupon.discountType,
-              coupon.discountValue,
-            ),
-          ),
-        );
-      const total = subtotal - discount + deliveryCharges;
-        if (total <= 0) {
-          throw new Error(
-            "QR payment requires an order total greater than zero. Remove the coupon or contact support.",
-          );
-        }
-        const reserved = await transaction.coupon.updateMany({
-          where: {
-            id: coupon.id,
-            userId,
-            status: "available",
-            orderId: null,
-            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-          },
-          data: { orderId },
-        });
-        if (reserved.count !== 1) {
-          throw new Error("That coupon is no longer available");
+        if (pointsUpdate.count !== 1) {
+          throw new Error("You do not have enough referral points");
         }
       }
 
@@ -548,9 +606,12 @@ export const createOrder = async (userId, input) => {
           deliveryRecipientName: recipient.name,
           subtotal,
           discount,
+          referralDiscount,
+          pointsRedeemed,
+          referralCodeUsed,
           deliveryCharges,
           total: subtotal - discount + deliveryCharges,
-          couponId: coupon?.id || null,
+          couponId: null,
           paymentStatus: "pending",
           orderStatus: "pending",
           items: {
@@ -613,9 +674,13 @@ const releaseExpiredPayuCouponReservations = async () => {
     where: {
       status: "pending",
       expiresAt: { lte: new Date() },
-      couponId: { not: null },
     },
-    select: { id: true },
+    select: {
+      id: true,
+      userId: true,
+      couponId: true,
+      checkoutData: true,
+    },
   });
   if (!expiredAttempts.length) return;
 
@@ -625,6 +690,25 @@ const releaseExpiredPayuCouponReservations = async () => {
       status: "available",
     },
     data: { orderId: null },
+  });
+  await prisma.$transaction(
+    expiredAttempts.map((attempt) => {
+      const pointsRedeemed =
+        Number(attempt.checkoutData?.pointsRedeemed) || 0;
+      return pointsRedeemed > 0
+        ? prisma.profile.update({
+            where: { userId: attempt.userId },
+            data: { referralPoints: { increment: pointsRedeemed } },
+          })
+        : prisma.paymentAttempt.update({
+            where: { id: attempt.id },
+            data: { status: "failed" },
+          });
+    }),
+  );
+  await prisma.paymentAttempt.updateMany({
+    where: { id: { in: expiredAttempts.map(({ id }) => id) } },
+    data: { status: "failed", checkoutData: {} },
   });
 };
 
@@ -672,6 +756,9 @@ const createPayuOrderFromAttempt = async (attempt, transactionId) => {
         deliveryRecipientName: details.deliveryRecipientName,
         subtotal: details.subtotal,
         discount: details.discount,
+        referralDiscount: details.referralDiscount || 0,
+        pointsRedeemed: details.pointsRedeemed || 0,
+        referralCodeUsed: details.referralCodeUsed || null,
         deliveryCharges: details.deliveryCharges || 0,
         total: details.total,
         couponId: details.couponId,
@@ -690,6 +777,12 @@ const createPayuOrderFromAttempt = async (attempt, transactionId) => {
       },
       include: { items: true, deliveryAddress: true, payment: true },
     });
+    await applyReferralRewards(
+      transaction,
+      currentAttempt.userId,
+      details.item.quantityBoxes,
+      details.referralCodeUsed,
+    );
     await transaction.paymentAttempt.delete({
       where: { id: currentAttempt.id },
     });
@@ -707,6 +800,8 @@ const markPayuAttemptFailed = async (attemptId) =>
       where: { id: attemptId },
     });
     if (!attempt || attempt.status !== "pending") return;
+    const pointsRedeemed =
+      Number(attempt.checkoutData?.pointsRedeemed) || 0;
     await transaction.paymentAttempt.update({
       where: { id: attemptId },
       data: { status: "failed", couponId: null, checkoutData: {} },
@@ -722,6 +817,12 @@ const markPayuAttemptFailed = async (attemptId) =>
         data: { orderId: null },
       });
     }
+    if (pointsRedeemed > 0) {
+      await transaction.profile.update({
+        where: { userId: attempt.userId },
+        data: { referralPoints: { increment: pointsRedeemed } },
+      });
+    }
   });
 
 export const createPayuCheckoutForUser = async (userId, input, requestOrigin) => {
@@ -732,10 +833,8 @@ export const createPayuCheckoutForUser = async (userId, input, requestOrigin) =>
   }
   const returnOrigin = getPayuReturnOrigin(requestOrigin);
   await releaseExpiredPayuCouponReservations();
-  await refreshReferralCouponsForOrder(userId);
   const {
     recipientType,
-    couponId,
     deliveryMethod,
     product,
     tier,
@@ -745,36 +844,15 @@ export const createPayuCheckoutForUser = async (userId, input, requestOrigin) =>
     address,
     subtotal,
     deliveryCharges,
+    referralCodeUsed,
+    referralDiscount,
+    pointsRedeemed,
   } = await prepareOrderDetails(userId, input);
 
-  let discount = 0;
-  let selectedCoupon = null;
-  if (couponId) {
-    selectedCoupon = await prisma.coupon.findFirst({
-      where: {
-        id: couponId,
-        userId,
-        status: "available",
-        orderId: null,
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-      },
-    });
-    if (!selectedCoupon) throw new Error("That coupon is no longer available");
-    discount = Math.max(
-      0,
-      Math.min(
-        subtotal,
-        calculateCouponDiscount(
-          subtotal,
-          selectedCoupon.discountType,
-          selectedCoupon.discountValue,
-        ),
-      ),
-    );
-    const totalBeforePayment = subtotal - discount + deliveryCharges;
-    if (totalBeforePayment <= 0) {
-      throw new Error("PayU checkout requires an order total greater than zero.");
-    }
+  const discount = referralDiscount + pointsRedeemed;
+  const totalBeforePayment = subtotal - discount + deliveryCharges;
+  if (totalBeforePayment <= 0) {
+    throw new Error("PayU checkout requires an order total greater than zero.");
   }
 
   const attemptId = randomUUID();
@@ -789,6 +867,9 @@ export const createPayuCheckoutForUser = async (userId, input, requestOrigin) =>
     deliveryRecipientName: recipient.name,
     subtotal,
     discount,
+    referralDiscount,
+    pointsRedeemed,
+    referralCodeUsed,
     deliveryCharges,
     total,
     couponId: couponId || null,
@@ -820,20 +901,17 @@ export const createPayuCheckoutForUser = async (userId, input, requestOrigin) =>
 
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
   await prisma.$transaction(async (transaction) => {
-    if (couponId) {
-      const reserved = await transaction.coupon.updateMany({
+    if (pointsRedeemed > 0) {
+      const pointsUpdate = await transaction.profile.updateMany({
         where: {
-          id: couponId,
           userId,
-          status: "available",
-          orderId: null,
-          discountType: selectedCoupon.discountType,
-          discountValue: selectedCoupon.discountValue,
-          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          referralPoints: { gte: pointsRedeemed },
         },
-        data: { orderId: attemptId },
+        data: { referralPoints: { decrement: pointsRedeemed } },
       });
-      if (reserved.count !== 1) throw new Error("That coupon is no longer available");
+      if (pointsUpdate.count !== 1) {
+        throw new Error("You do not have enough referral points");
+      }
     }
     await transaction.paymentAttempt.create({
       data: {
@@ -971,6 +1049,9 @@ export const updateOrderPaymentStatus = async (
         id: true,
         userId: true,
         couponId: true,
+        pointsRedeemed: true,
+        referralCodeUsed: true,
+        items: { select: { quantityBoxes: true } },
         paymentStatus: true,
         payment: { select: { id: true } },
       },
@@ -1004,6 +1085,28 @@ export const updateOrderPaymentStatus = async (
     });
     if (changed.count !== 1) {
       throw new Error("Payment status changed; reload the order and retry");
+    }
+    if (
+      paymentStatus === "success" &&
+      existingOrder.paymentStatus !== "success"
+    ) {
+      await applyReferralRewards(
+        transaction,
+        existingOrder.userId,
+        existingOrder.items[0]?.quantityBoxes || 0,
+        existingOrder.referralCodeUsed,
+      );
+    } else if (
+      paymentStatus === "failed" &&
+      existingOrder.paymentStatus !== "failed" &&
+      existingOrder.pointsRedeemed > 0
+    ) {
+      await transaction.profile.update({
+        where: { userId: existingOrder.userId },
+        data: {
+          referralPoints: { increment: existingOrder.pointsRedeemed },
+        },
+      });
     }
     if (
       existingOrder.couponId &&

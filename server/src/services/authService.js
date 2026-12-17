@@ -900,11 +900,6 @@ export const refreshReferralCouponsForOrder = async (userId) => {
  * Get user's referral info
  */
 export const getUserReferralInfo = async (userId) => {
-  const {
-    hasQualifyingOrder,
-    qualifiedReferrals,
-    qualifiedReferredUserIds,
-  } = await issueReferralCoupons(prisma, userId);
   const profile = await prisma.profile.findUnique({
     where: { userId },
   });
@@ -928,38 +923,19 @@ export const getUserReferralInfo = async (userId) => {
     select: { referralCodeUsed: true, status: true, createdAt: true },
   });
 
-  const coupons = await prisma.coupon.findMany({
-    where: {
-      userId,
-      status: "available",
-      orderId: null,
-      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-    },
-  });
-
   const completedReferrals = referrals.filter(
     (referral) => referral.status === "completed",
   ).length;
-  const referralsInCurrentMilestone =
-    qualifiedReferrals % REFERRALS_REQUIRED_FOR_COUPON;
-  let referralsToNextCoupon =
-    REFERRALS_REQUIRED_FOR_COUPON - referralsInCurrentMilestone;
-  if (
-    referralsInCurrentMilestone === 0 &&
-    qualifiedReferrals > 0 &&
-    !hasQualifyingOrder
-  ) {
-    referralsToNextCoupon = 0;
-  }
 
   return {
     referralCode: profile.referralCode,
+    referralPoints: profile.referralPoints || 0,
     totalReferrals: referrals.length,
     completedReferrals,
-    qualifiedReferrals,
-    hasQualifyingOrder,
-    referralsToNextCoupon,
-    availableCoupons: coupons.length,
+    qualifiedReferrals: completedReferrals,
+    hasQualifyingOrder: true,
+    referralsToNextCoupon: 0,
+    availableCoupons: 0,
     receivedReferral,
     referrals: referrals.map((referral) => ({
       id: referral.id,
@@ -967,9 +943,7 @@ export const getUserReferralInfo = async (userId) => {
       status: referral.status,
       createdAt: referral.createdAt,
       completedAt: referral.completedAt,
-      qualifyingOrderCompleted: qualifiedReferredUserIds.has(
-        referral.referredUserId,
-      ),
+      qualifyingOrderCompleted: referral.status === "completed",
     })),
   };
 };

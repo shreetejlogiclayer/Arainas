@@ -48,6 +48,8 @@ model Profile {
   alternateMobile         String?  @db.VarChar(20)
   referralCode            String   @unique @db.VarChar(50)
   referredByCode          String?  @db.VarChar(50)
+  referralPoints          Int      @default(0)
+  referralCodeUsedForOrder Boolean @default(false)
   photoKeyReference       String?  @db.VarChar(255)
   aadhaarVerificationStatus String @default("unverified") @db.VarChar(50) // unverified, pending, verified, failed
   createdAt               DateTime @default(now())
@@ -231,6 +233,9 @@ model Order {
   // Pricing
   subtotal        Int // Amount in rupees
   discount        Int @default(0)
+  referralDiscount Int @default(0)
+  pointsRedeemed  Int @default(0)
+  referralCodeUsed String? @db.VarChar(50)
   deliveryCharges Int @default(0)
   total           Int
   

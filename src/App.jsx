@@ -44,9 +44,6 @@ const ProfilePage = lazy(() =>
 const ReferralsPage = lazy(() =>
   import("./portal/pages/ReferralsPage/ReferralsPage"),
 );
-const CouponsPage = lazy(() =>
-  import("./portal/pages/CouponsPage/CouponsPage"),
-);
 
 class AppErrorBoundary extends Component {
   state = { hasError: false };
@@ -328,17 +325,6 @@ function App() {
                 isLoading={isAuthLoading}
               >
                 <ReferralsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/portal/coupons"
-            element={
-              <ProtectedRoute
-                isAuthenticated={isAuthenticated}
-                isLoading={isAuthLoading}
-              >
-                <CouponsPage />
               </ProtectedRoute>
             }
           />

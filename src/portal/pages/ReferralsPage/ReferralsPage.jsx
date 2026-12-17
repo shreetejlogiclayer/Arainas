@@ -64,8 +64,7 @@ const ReferralsPage = () => {
             Your referrals
           </h1>
           <p className="mt-2 text-sm text-araina-black/60">
-            Earn ₹400 off after every two referred friends complete a ₹3,000+
-            order, once you have also completed a ₹3,000+ order.
+            Earn 20 wallet points for every box purchased by a friend using your referral code.
           </p>
         </motion.div>
 
@@ -120,9 +119,9 @@ const ReferralsPage = () => {
               <div className="grid grid-cols-2 gap-3">
                 {[
                   ["Invited", data.totalReferrals, UsersRound, "text-araina-blue"],
-                  ["Qualified referrals", data.qualifiedReferrals, CheckCircle2, "text-green-600"],
-                  ["Coupons", data.availableCoupons, Gift, "text-araina-pink"],
-                  ["To next reward", data.referralsToNextCoupon, UsersRound, "text-araina-blue"],
+                  ["Completed referrals", data.completedReferrals, CheckCircle2, "text-green-600"],
+                  ["Wallet points", data.referralPoints, Gift, "text-araina-pink"],
+                  ["Points per box", 20, UsersRound, "text-araina-blue"],
                 ].map(([label, value, Icon, color]) => (
                   <div key={label} className="rounded-2xl border border-araina-pink/10 bg-white p-4 sm:p-5">
                     <Icon size={19} className={color} />
@@ -134,11 +133,6 @@ const ReferralsPage = () => {
                 ))}
               </div>
             </section>
-            <p className="rounded-xl border border-araina-blue/15 bg-araina-blue/[0.04] px-4 py-3 text-xs leading-5 text-araina-black/65">
-              {data.hasQualifyingOrder
-                ? "Your ₹3,000+ order requirement is complete."
-                : "Place a successful order of at least ₹3,000 to unlock referral rewards."}
-            </p>
 
             <section className="overflow-hidden rounded-3xl border border-araina-blue/15 bg-white shadow-lg shadow-araina-blue/5">
               <div className="border-b border-araina-blue/10 px-5 py-5 sm:px-7">
@@ -167,16 +161,14 @@ const ReferralsPage = () => {
                       </div>
                       <span
                         className={`w-fit rounded-full px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider ${
-                          referral.qualifyingOrderCompleted
+                          referral.status === "completed"
                             ? "bg-green-50 text-green-700"
                             : "bg-araina-blue/10 text-araina-blue"
                         }`}
                       >
-                        {referral.status !== "completed"
-                          ? referral.status
-                          : referral.qualifyingOrderCompleted
-                            ? "₹3,000+ order complete"
-                            : "₹3,000+ order needed"}
+                        {referral.status === "completed"
+                          ? "Completed"
+                          : referral.status}
                       </span>
                     </div>
                   ))}

@@ -34,8 +34,7 @@ const DashboardPage = () => {
           mobile: user.mobile,
           totalOrders: null,
           referralCount: 0,
-          availableCoupons: 0,
-          usedCoupons: 0,
+          referralPoints: user.profile?.referralPoints || 0,
         });
         if (user.mobile) localStorage.setItem("userMobile", user.mobile);
         localStorage.removeItem("userEmail");
@@ -160,33 +159,21 @@ const DashboardPage = () => {
               {userData?.referralCount || 0}
             </p>
             <p className="text-xs text-araina-black/50 mt-2">
-              Invite friends & earn coupons
+              Invite friends & earn wallet points
             </p>
           </div>
 
           {/* Available Coupons Card */}
           <div className="bg-araina-white border border-araina-pink/10 rounded-lg p-6">
             <p className="text-xs uppercase font-bold text-araina-black/60 tracking-widest mb-3">
-              Available Coupons
+              Wallet Points
             </p>
             <p className="text-3xl font-bold text-araina-pink">
-              {userData?.availableCoupons || 0}
+              {userData?.referralPoints || 0}
             </p>
-            <p className="text-xs text-araina-black/50 mt-2">Ready to use</p>
+            <p className="text-xs text-araina-black/50 mt-2">1 point = ₹1 off</p>
           </div>
 
-          {/* Used Coupons Card */}
-          <div className="bg-araina-white border border-araina-blue/10 rounded-lg p-6">
-            <p className="text-xs uppercase font-bold text-araina-black/60 tracking-widest mb-3">
-              Used Coupons
-            </p>
-            <p className="text-3xl font-bold text-araina-blue">
-              {userData?.usedCoupons || 0}
-            </p>
-            <p className="text-xs text-araina-black/50 mt-2">
-              Applied to orders
-            </p>
-          </div>
         </div>
 
         {/* Quick Links */}
@@ -208,13 +195,6 @@ const DashboardPage = () => {
             >
               <p className="font-semibold text-araina-black">Referrals</p>
               <p className="text-xs text-araina-black/60">Share & earn</p>
-            </button>
-            <button
-              onClick={() => navigate("/portal/coupons")}
-              className="text-left p-4 rounded-lg border border-araina-pink/20 hover:border-araina-pink hover:bg-araina-pink/5 transition-all"
-            >
-              <p className="font-semibold text-araina-black">Coupons</p>
-              <p className="text-xs text-araina-black/60">View all coupons</p>
             </button>
           </div>
         </div>
