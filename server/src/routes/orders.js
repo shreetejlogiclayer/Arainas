@@ -8,6 +8,7 @@ import {
   getOrderPaymentConfiguration,
   getUserOrders,
   processPayuCallback,
+  validateReferralCodeForUser,
 } from "../services/orderService.js";
 import { getPayuReturnOrigin } from "../services/payuService.js";
 
@@ -90,6 +91,21 @@ router.get("/payment-config", (req, res) => {
             ? "Online payment is temporarily unavailable. Please try again later."
             : error?.message || "We couldn’t load payment options. Please try again.",
       },
+    });
+  }
+});
+
+router.post("/validate-referral", async (req, res) => {
+  try {
+    const result = await validateReferralCodeForUser(
+      req.userId,
+      req.body?.referralCode,
+    );
+    res.json({ success: true, data: result });
+  } catch (error) {
+    console.error("Failed to validate referral code:", error);
+    res.status(500).json({
+      error: { status: 500, message: "Unable to validate referral code." },
     });
   }
 });

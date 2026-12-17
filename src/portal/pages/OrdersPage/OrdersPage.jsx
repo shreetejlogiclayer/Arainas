@@ -188,6 +188,7 @@ const OrdersPage = () => {
   const [catalog, setCatalog] = useState([]);
   const [orders, setOrders] = useState([]);
   const [referralCode, setReferralCode] = useState("");
+  const [validatedReferralCode, setValidatedReferralCode] = useState("");
   const [redeemPoints, setRedeemPoints] = useState("");
   const [selectedProductId, setSelectedProductId] = useState("");
   const [selectedBoxes, setSelectedBoxes] = useState("");
@@ -206,7 +207,13 @@ const OrdersPage = () => {
   const subtotal = selectedTier
     ? selectedTier.boxes * selectedTier.pricePerBox
     : 0;
-  const referralDiscount = referralCode.trim() ? selectedTier?.boxes * 5 || 0 : 0;
+  const normalizedReferralCode = referralCode.trim().toUpperCase();
+  const validReferralCode =
+    normalizedReferralCode &&
+    validatedReferralCode === normalizedReferralCode;
+  const referralDiscount = validReferralCode
+    ? selectedTier?.boxes * 5 || 0
+    : 0;
   const referralPoints = Number(user?.profile?.referralPoints) || 0;
   const deliveryCharges = getCourierDeliveryCharges(
     deliveryMethod,
@@ -552,6 +559,17 @@ const OrdersPage = () => {
     setError("");
     if (!selectedTier) {
       setError("Choose an available order quantity.");
+      return;
+    }
+    if (
+      referralCode.trim() &&
+      validatedReferralCode !== referralCode.trim().toUpperCase()
+    ) {
+      setFieldErrors((current) => ({
+        ...current,
+        referralCode: "Enter a valid referral code or leave this field empty.",
+      }));
+      setError("Please check the referral code before placing your order.");
       return;
     }
     if (!validateRecipient()) return;
@@ -1101,10 +1119,53 @@ const OrdersPage = () => {
                         value={referralCode}
                         onChange={(event) => {
                           setReferralCode(event.target.value.toUpperCase());
+                          setValidatedReferralCode("");
                           setFieldErrors((current) => ({
                             ...current,
                             referralCode: undefined,
                           }));
+                        }}
+                        onBlur={async () => {
+                          const code = referralCode.trim().toUpperCase();
+                          if (!code) {
+                            setValidatedReferralCode("");
+                            return;
+                          }
+                          try {
+                            const result = await requestPortalJson(
+                              "/api/orders/validate-referral",
+                              {
+                                method: "POST",
+                                headers: {
+                                  "Content-Type": "application/json",
+                                },
+                                body: JSON.stringify({ referralCode: code }),
+                              },
+                            );
+                            if (result.valid) {
+                              setValidatedReferralCode(code);
+                              setFieldErrors((current) => ({
+                                ...current,
+                                referralCode: undefined,
+                              }));
+                            } else {
+                              setValidatedReferralCode("");
+                              setFieldErrors((current) => ({
+                                ...current,
+                                referralCode: result.message,
+                              }));
+                            }
+                          } catch (validationError) {
+                            setValidatedReferralCode("");
+                            setFieldErrors((current) => ({
+                              ...current,
+                              referralCode:
+                                getPortalErrorMessage(
+                                  validationError,
+                                  "We couldn’t validate this referral code.",
+                                ),
+                            }));
+                          }
                         }}
                         placeholder="Enter referral code"
                         className={`${inputClass} mt-2`}

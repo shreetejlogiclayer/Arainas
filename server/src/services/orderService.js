@@ -41,17 +41,44 @@ const failedPayuStatuses = new Set([
 const getCourierDeliveryCharges = (deliveryMethod, boxes) =>
   deliveryMethod === "courier" && boxes === 20 ? 99 : 0;
 
+export const validateReferralCodeForUser = async (userId, referralCode) => {
+  const normalizedCode =
+    typeof referralCode === "string" ? referralCode.trim().toUpperCase() : "";
+  if (!normalizedCode) return { valid: false, message: "Enter a referral code" };
+
+  const user = await prisma.profile.findUnique({
+    where: { userId },
+  });
+  if (!user) throw new Error("User profile was not found");
+  if (user.referralCodeUsedForOrder || user.referredByCode) {
+    return {
+      valid: false,
+      message: "This account has already used a referral code",
+    };
+  }
+  if (normalizedCode === user.referralCode) {
+    return { valid: false, message: "You cannot use your own referral code" };
+  }
+
+  const referrer = await prisma.profile.findFirst({
+    where: {
+      referralCode: normalizedCode,
+      user: { status: "active" },
+    },
+  });
+  if (!referrer) {
+    return { valid: false, message: "Referral code was not found" };
+  }
+  return { valid: true, message: "Referral code applied" };
+};
+
 const applyReferralRewards = async (transaction, userId, boxes, referralCodeUsed) => {
   if (!referralCodeUsed) return;
 
   const profile = await transaction.profile.findUnique({
     where: { userId },
   });
-  if (
-    !profile ||
-    profile.referralCodeUsedForOrder ||
-    profile.referredByCode
-  ) {
+  if (!profile || profile.referralCodeUsedForOrder) {
     return;
   }
 
@@ -60,13 +87,18 @@ const applyReferralRewards = async (transaction, userId, boxes, referralCodeUsed
   });
   if (!referrerProfile || referrerProfile.userId === userId) return;
 
-  await transaction.profile.update({
-    where: { userId },
+  const claimedOnce = await transaction.profile.updateMany({
+    where: {
+      userId,
+      referralCodeUsedForOrder: false,
+      referredByCode: null,
+    },
     data: {
       referredByCode: referralCodeUsed,
       referralCodeUsedForOrder: true,
     },
   });
+  if (claimedOnce.count !== 1) return;
   await transaction.profile.update({
     where: { userId: referrerProfile.userId },
     data: { referralPoints: { increment: 20 * boxes } },
