@@ -773,6 +773,9 @@ const OrdersPage = () => {
                       Choose a pack{" "}
                       <span className="text-araina-pink">*</span>
                     </legend>
+                    <p className="mb-4 rounded-xl border border-araina-pink/15 bg-araina-pink/[0.04] px-4 py-3 text-center text-sm font-semibold text-araina-black">
+                      1 box = 6 XL + 4 XXL = 10 pads
+                    </p>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                       {product?.quantities.map((tier) => {
                         const pack = PRODUCT_CONFIG.quantities.find(

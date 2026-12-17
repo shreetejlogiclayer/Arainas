@@ -1,0 +1,1 @@
+import{n as e,t}from"./jsx-runtime-CwtgHpVt.js";import{t as n}from"./ProfileForm-DHF4d_C9.js";e();var r=t(),i=()=>(0,r.jsx)(n,{mode:`create`});export{i as default};
