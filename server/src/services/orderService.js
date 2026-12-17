@@ -62,7 +62,7 @@ const defaultProduct = {
     {
       boxes: 1,
       packName: "Smart Pack",
-      quantityLabel: "1 Small Box",
+      quantityLabel: "1 Box",
       pricePerBox: 210,
       mrp: 220,
       discount: 10,
@@ -70,7 +70,7 @@ const defaultProduct = {
     {
       boxes: 3,
       packName: "Saver Pack",
-      quantityLabel: "3 Small Boxes",
+      quantityLabel: "3 Boxes",
       pricePerBox: 190,
       mrp: 660,
       discount: 90,
@@ -78,7 +78,7 @@ const defaultProduct = {
     {
       boxes: 6,
       packName: "Power Pack",
-      quantityLabel: "6 Small Boxes",
+      quantityLabel: "6 Boxes",
       pricePerBox: 170,
       mrp: 1320,
       discount: 300,
@@ -86,7 +86,7 @@ const defaultProduct = {
     {
       boxes: 20,
       packName: "Mega Box",
-      quantityLabel: "20 Small Boxes",
+      quantityLabel: "20 Boxes",
       pricePerBox: 150,
       mrp: 4400,
       discount: 1400,

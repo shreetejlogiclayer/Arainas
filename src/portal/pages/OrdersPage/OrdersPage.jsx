@@ -101,9 +101,12 @@ const getPackageLabel = (item) => {
     const pack = PRODUCT_CONFIG.quantities.find(
       (option) => option.boxes === item.boxes,
     );
-    return `${item.packageName} · ${pack?.quantityLabel || `${item.boxes} Small ${item.boxes === 1 ? "Box" : "Boxes"}`}`;
+    return `${item.packageName} · ${pack?.quantityLabel || `${item.boxes} ${item.boxes === 1 ? "Box" : "Boxes"}`}`;
   }
-  return `${item.boxes} Mega ${item.boxes === 1 ? "Box" : "Boxes"}`;
+  const pack = PRODUCT_CONFIG.quantities.find(
+    (option) => option.boxes === item.boxes,
+  );
+  return `${pack?.packName || "Araina Pack"} · ${pack?.quantityLabel || `${item.boxes} ${item.boxes === 1 ? "Box" : "Boxes"}`}`;
 };
 
 const getInvoiceHtml = (order) => {
@@ -804,7 +807,7 @@ const OrdersPage = () => {
                             Discount {formatCurrency(tier.discount)}
                           </span>
                           <span className="mt-1 block text-[10px] text-green-700">
-                            Discount % {tier.discountPercentage.toFixed(2)}
+                            Discount {tier.discountPercentage.toFixed(2)}%
                           </span>
                           <span className="mt-2 block text-sm font-bold text-araina-pink sm:text-base">
                             {formatCurrency(tier.executiveRate)}
@@ -1090,7 +1093,15 @@ const OrdersPage = () => {
                         <span className="text-araina-black/60">Quantity</span>
                         <span className="text-right font-medium">
                           {selectedTier
-                            ? `${selectedTier.boxes} Mega ${selectedTier.boxes === 1 ? "Box" : "Boxes"}`
+                            ? getPackageLabel({
+                                boxes: selectedTier.boxes,
+                                packageName:
+                                  selectedTier.packName ||
+                                  PRODUCT_CONFIG.quantities.find(
+                                    (option) =>
+                                      option.boxes === selectedTier.boxes,
+                                  )?.packName,
+                              })
                             : "Select quantity"}
                         </span>
                       </p>
@@ -1122,12 +1133,21 @@ const OrdersPage = () => {
                   </div>
                   <div className="mt-5 space-y-3 border-t border-araina-pink/15 pt-4">
                     {deliveryMethod === "courier" && (
-                      <p className="flex justify-between text-sm">
-                        <span className="text-araina-black/60">Courier charges</span>
-                        <span className="font-semibold">
-                          {formatCurrency(deliveryCharges)}
-                        </span>
-                      </p>
+                      <>
+                        <p className="flex justify-between text-sm">
+                          <span className="text-araina-black/60">
+                            Courier charges
+                          </span>
+                          <span className="font-semibold">
+                            {deliveryCharges > 0
+                              ? formatCurrency(deliveryCharges)
+                              : "Free delivery"}
+                          </span>
+                        </p>
+                        <p className="text-xs text-araina-black/60">
+                          The parcel will be delivered by courier within 4-5 days.
+                        </p>
+                      </>
                     )}
                     {coupons.length > 0 && (
                       <label className="block text-xs font-semibold text-araina-black/75">
@@ -1155,7 +1175,7 @@ const OrdersPage = () => {
                         <span className="text-araina-black/60">
                           Subtotal before discount ({selectedTier?.boxes || 0} ×{" "}
                           {formatCurrency(selectedTier?.pricePerBox || 0)} per
-                          small box)
+                          box)
                         </span>
                         <span className="font-semibold">
                           {formatCurrency(subtotal)}
@@ -1387,8 +1407,7 @@ const OrdersPage = () => {
                           Delivery method: {getDeliveryMethodLabel(order.deliveryMethod)}
                         </p>
                         <p className="mt-4 font-semibold text-araina-black">
-                          {item?.product} · {item?.boxes} Mega{" "}
-                          {item?.boxes === 1 ? "Box" : "Boxes"}
+                          {item?.product} · {getPackageLabel(item)}
                         </p>
                         <div className="mt-3 grid grid-cols-1 gap-x-8 gap-y-2 text-xs text-araina-black/60 sm:grid-cols-2">
                           <p>

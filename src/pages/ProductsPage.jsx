@@ -326,6 +326,9 @@ const ProductsPage = () => {
             <h2 className="mb-4 text-3xl font-bold tracking-tight sm:text-4xl">
               Choose Your Pack
             </h2>
+            <p className="mx-auto mb-5 inline-flex rounded-full border border-araina-pink/15 bg-araina-white px-5 py-2.5 text-sm font-semibold text-araina-black shadow-sm">
+              1 box = 6 XL + 4 XXL = 10 pads
+            </p>
             <p className="text-sm leading-relaxed text-araina-black/65">
               Explore our pack options and current prices.
             </p>
