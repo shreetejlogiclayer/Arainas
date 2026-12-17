@@ -872,13 +872,13 @@ const OrdersPage = () => {
                           <span className="mt-1 block text-sm font-semibold text-araina-black sm:text-base">
                             {tier.boxes} {tier.boxes === 1 ? "Box" : "Boxes"}
                           </span>
-                          <span className="mt-3 block text-[10px] text-araina-black/50 line-through">
+                          <span className="mt-3 block text-xs text-araina-black/50 line-through">
                             MRP {formatCurrency(tier.mrp)}
                           </span>
-                          <span className="mt-1 block text-[10px] text-araina-black/65">
+                          <span className="mt-1 block text-xs text-araina-black/65">
                             Discount {formatCurrency(tier.discount)}
                           </span>
-                          <span className="mt-1 block text-[10px] text-green-700">
+                          <span className="mt-1 block text-xs text-green-700">
                             {Math.round(tier.discountPercentage)}% Off
                           </span>
                           <span className="mt-2 block text-sm font-bold text-araina-pink sm:text-base">
