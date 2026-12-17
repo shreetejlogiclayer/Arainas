@@ -513,8 +513,11 @@ const prepareOrderDetails = async (userId, input) => {
     if (referralCode === user.profile?.referralCode) {
       throw new Error("You cannot use your own referral code");
     }
-    const referrer = await prisma.profile.findUnique({
-      where: { referralCode },
+    const referrer = await prisma.profile.findFirst({
+      where: {
+        referralCode,
+        user: { status: "active" },
+      },
     });
     if (!referrer) {
       throw new Error("Referral code was not found");
@@ -872,7 +875,7 @@ export const createPayuCheckoutForUser = async (userId, input, requestOrigin) =>
     referralCodeUsed,
     deliveryCharges,
     total,
-    couponId: couponId || null,
+    couponId: null,
     item: {
       productNameSnapshot: product.name,
       sizeSnapshot: packageName,
@@ -919,7 +922,7 @@ export const createPayuCheckoutForUser = async (userId, input, requestOrigin) =>
         userId,
         transactionId,
         amount: total,
-        couponId: couponId || null,
+        couponId: null,
         checkoutData,
         expiresAt,
       },

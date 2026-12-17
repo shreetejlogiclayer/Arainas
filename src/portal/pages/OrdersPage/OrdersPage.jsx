@@ -151,7 +151,7 @@ table{width:100%;border-collapse:collapse;margin:16px 0 24px}th{text-align:left;
 <header class="top"><div><img class="brand-logo" src="/assets/logo/araina-logo-dark.png" alt="ARAINA — Empowering To Rise"><p><strong>${escapeHtml(COMPANY_INFO.name)}</strong><br><span class="muted">${escapeHtml(COMPANY_INFO.address)}<br>${escapeHtml(COMPANY_INFO.phone)}</span></p></div><div class="right"><div class="title">ORDER RECEIPT</div><div class="number">#${escapeHtml(order.orderNumber)}</div><div class="muted">${escapeHtml(formatDateTime(order.createdAt))}</div></div></header>
 <section class="people"><div class="card"><p class="label">Ordered by</p><div class="person">${escapeHtml(order.orderedByName)}</div><div class="info">${escapeHtml(formatPhone(order.orderedByMobile || ""))}</div></div><div class="card"><p class="label">Ordered for · ${order.recipientType === "other" ? "Someone else" : "Myself"}</p><div class="person">${escapeHtml(recipient.name || order.deliveryRecipientName)}</div><div class="info">${escapeHtml(formatPhone(recipient.mobile || ""))}${recipient.alternateMobile ? ` · Alt: ${escapeHtml(formatPhone(recipient.alternateMobile))}` : ""}</div><div class="info">${addressHtml}</div></div></section>
 <p class="label">Order details</p><table><thead><tr><th>Product</th><th>Package</th><th>Rate / box</th><th>Amount</th></tr></thead><tbody><tr><td><strong>${escapeHtml(item.product || "Araina Sanitary Pads")}</strong></td><td>${escapeHtml(getPackageLabel(item))}</td><td>${escapeHtml(formatCurrency(item.pricePerBox || 0))}</td><td>${escapeHtml(formatCurrency(item.subtotal || 0))}</td></tr></tbody></table>
-<div class="total"><div class="sum"><span>Subtotal</span><strong>${escapeHtml(formatCurrency(order.subtotal))}</strong></div>${order.referralDiscount ? `<div class="sum"><span>Referral code discount</span><strong>−${escapeHtml(formatCurrency(order.referralDiscount))}</strong></div>` : ""}${order.pointsRedeemed ? `<div class="sum"><span>Wallet points redeemed</span><strong>−${escapeHtml(formatCurrency(order.pointsRedeemed))}</strong></div>` : ""}${order.deliveryMethod === "courier" ? `<div class="sum"><span>Courier charges</span><strong>${deliveryCharges > 0 ? escapeHtml(formatCurrency(deliveryCharges)) : "Free delivery"}</strong></div>` : ""}<div class="sum grand"><span>Amount to pay</span><span>${escapeHtml(formatCurrency(order.total))}</span></div></div>
+<div class="total"><div class="sum"><span>Subtotal</span><strong>${escapeHtml(formatCurrency(order.subtotal))}</strong></div>${order.referralCodeUsed ? `<div class="sum"><span>Referral code used</span><strong>${escapeHtml(order.referralCodeUsed)}</strong></div>` : ""}${order.referralDiscount ? `<div class="sum"><span>Referral code discount</span><strong>−${escapeHtml(formatCurrency(order.referralDiscount))}</strong></div>` : ""}${order.pointsRedeemed ? `<div class="sum"><span>Wallet points redeemed</span><strong>−${escapeHtml(formatCurrency(order.pointsRedeemed))}</strong></div>` : ""}${order.deliveryMethod === "courier" ? `<div class="sum"><span>Courier charges</span><strong>${deliveryCharges > 0 ? escapeHtml(formatCurrency(deliveryCharges)) : "Free delivery"}</strong></div>` : ""}<div class="sum grand"><span>Amount to pay</span><span>${escapeHtml(formatCurrency(order.total))}</span></div></div>
 ${order.deliveryMethod === "courier" ? `<div class="status">The parcel will be delivered by courier within 4-5 days.</div>` : ""}
 <div class="status"><strong>Delivery method:</strong> ${escapeHtml(getDeliveryMethodLabel(order.deliveryMethod))} · <strong>Order status:</strong> ${escapeHtml(order.orderStatus)} · <strong>Payment:</strong> ${escapeHtml(paymentStatus)}</div>
 ${paymentDetails}
@@ -618,11 +618,21 @@ const OrdersPage = () => {
       sessionStorage.removeItem(paymentHistoryLengthKey);
       sessionStorage.removeItem(paymentReturnUrlKey);
       sessionStorage.removeItem(normalizedPaymentReturnUrlKey);
+      const submitMessage = getPortalErrorMessage(
+        submitError,
+        "We couldn’t start PayU checkout. Please try again.",
+      );
+      if (
+        referralCode.trim() &&
+        /referral code|own referral|already used/i.test(submitMessage)
+      ) {
+        setFieldErrors((current) => ({
+          ...current,
+          referralCode: submitMessage,
+        }));
+      }
       setError(
-        getPortalErrorMessage(
-          submitError,
-          "We couldn’t start PayU checkout. Please try again.",
-        ),
+        submitMessage,
       );
     } finally {
       setIsSubmitting(false);
@@ -1089,13 +1099,22 @@ const OrdersPage = () => {
                       <input
                         type="text"
                         value={referralCode}
-                        onChange={(event) =>
-                          setReferralCode(event.target.value.toUpperCase())
-                        }
+                        onChange={(event) => {
+                          setReferralCode(event.target.value.toUpperCase());
+                          setFieldErrors((current) => ({
+                            ...current,
+                            referralCode: undefined,
+                          }));
+                        }}
                         placeholder="Enter referral code"
                         className={`${inputClass} mt-2`}
                         disabled={Boolean(user?.profile?.referredByCode || user?.profile?.referralCodeUsedForOrder)}
                       />
+                      {fieldErrors.referralCode && (
+                        <p className="mt-1 text-[11px] normal-case tracking-normal text-red-600">
+                          {fieldErrors.referralCode}
+                        </p>
+                      )}
                     </label>
                     <label className="text-xs font-semibold uppercase tracking-wider text-araina-black/75">
                       Redeem wallet points
@@ -1211,6 +1230,14 @@ const OrdersPage = () => {
                       <p className="flex justify-between text-sm text-green-700">
                         <span>Referral code discount</span>
                         <span>−{formatCurrency(referralDiscount)}</span>
+                      </p>
+                    )}
+                    {referralCode.trim() && referralDiscount > 0 && (
+                      <p className="flex justify-between text-sm text-araina-black/60">
+                        <span>Referral code used</span>
+                        <span className="font-medium text-araina-black">
+                          {referralCode.trim().toUpperCase()}
+                        </span>
                       </p>
                     )}
                     {pointsRedeemed > 0 && (
@@ -1362,6 +1389,14 @@ const OrdersPage = () => {
                       <div className="flex justify-between text-green-700">
                         <span>Referral code discount</span>
                         <span>−{formatCurrency(receiptOrder.referralDiscount)}</span>
+                      </div>
+                    )}
+                    {receiptOrder.referralCodeUsed && (
+                      <div className="flex justify-between text-araina-black/60">
+                        <span>Referral code used</span>
+                        <span className="font-medium text-araina-black">
+                          {receiptOrder.referralCodeUsed}
+                        </span>
                       </div>
                     )}
                     {receiptOrder.pointsRedeemed > 0 && (
