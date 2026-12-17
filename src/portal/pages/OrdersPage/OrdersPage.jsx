@@ -139,19 +139,19 @@ const getInvoiceHtml = (order) => {
 <title>Araina Order ${escapeHtml(order.orderNumber)}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;padding:32px;background:#f7f7f7;color:#202020;font:14px Arial,sans-serif;line-height:1.55}
-.sheet{max-width:850px;margin:auto;background:#fff;padding:48px;border:1px solid #f1dce1;border-radius:18px;box-shadow:0 12px 36px #ef5f7d14}
+.sheet{max-width:850px;margin:auto;background:#fff;padding:32px 40px;border:1px solid #f1dce1;border-radius:18px;box-shadow:0 12px 36px #ef5f7d14}
 .brand-logo{display:block;width:180px;height:auto;max-height:72px;object-fit:contain;object-position:left center;margin:0 0 16px}
 .top{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;padding-bottom:24px;border-bottom:2px solid #ef5f7d}.muted{color:#6b7280;font-size:12px}.right{text-align:right}.title{font-size:24px;font-weight:800;letter-spacing:.08em}.number{color:#ef5f7d;font-weight:bold}
-.people{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:28px 0}.card{padding:18px;border:1px solid #f2e1e5;border-radius:12px}.label{margin:0 0 10px;color:#ef5f7d;font-weight:bold;font-size:10px;letter-spacing:.13em;text-transform:uppercase}.person{font-weight:bold}.info{color:#555;font-size:12px;margin-top:4px;overflow-wrap:anywhere}
-table{width:100%;border-collapse:collapse;margin:16px 0 24px}th{text-align:left;background:#fff4f6;color:#444;font-size:10px;letter-spacing:.1em;text-transform:uppercase}th,td{padding:13px 10px;border-bottom:1px solid #f1e7e9}td:last-child,th:last-child{text-align:right}.total{margin-left:auto;width:min(100%,340px);padding:18px;border-radius:12px;background:#fff5f7}.sum{display:flex;justify-content:space-between;margin:7px 0}.grand{border-top:1px solid #ef5f7d;padding-top:12px;margin-top:12px;font-size:18px;font-weight:bold;color:#ef5f7d}
-.status{margin-top:28px;padding:15px;border-radius:10px;background:#f1f8f9;color:#4a7780}.foot{margin-top:28px;padding-top:18px;border-top:1px solid #eee;text-align:center;color:#777;font-size:11px}
+.people{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.card{padding:10px 12px;border:1px solid #f2e1e5;border-radius:12px}.label{margin:0 0 5px;color:#ef5f7d;font-weight:bold;font-size:10px;letter-spacing:.13em;text-transform:uppercase}.person{font-weight:bold}.info{color:#555;font-size:12px;margin-top:2px;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;margin:8px 0 12px}th{text-align:left;background:#fff4f6;color:#444;font-size:10px;letter-spacing:.1em;text-transform:uppercase}th,td{padding:8px 10px;border-bottom:1px solid #f1e7e9}td:last-child,th:last-child{text-align:right}.total{margin-left:auto;width:min(100%,340px);padding:10px 12px;border-radius:12px;background:#fff5f7}.sum{display:flex;justify-content:space-between;margin:4px 0}.grand{border-top:1px solid #ef5f7d;padding-top:8px;margin-top:8px;font-size:18px;font-weight:bold;color:#ef5f7d}
+.status{margin-top:10px;padding:8px 10px;border-radius:10px;background:#f1f8f9;color:#4a7780}.foot{margin-top:10px;padding-top:8px;border-top:1px solid #eee;text-align:center;color:#777;font-size:11px}
 @media(max-width:600px){body{padding:10px}.sheet{padding:22px 16px;border-radius:12px}.top{flex-direction:column}.right{text-align:left}.people{grid-template-columns:1fr;gap:10px}th,td{padding:9px 5px;font-size:11px}}
-@media print{body{padding:0;background:#fff}.sheet{max-width:none;padding:24px;border:0;border-radius:0;box-shadow:none}@page{size:A4;margin:14mm}}
+@media print{body{padding:0;background:#fff}.sheet{max-width:none;padding:12mm 14mm;border:0;border-radius:0;box-shadow:none}.top{padding-bottom:10px}.brand-logo{width:150px;max-height:58px;margin-bottom:8px}.people{break-inside:avoid}.total,.status,.foot{break-inside:avoid}@page{size:A4;margin:8mm}}
 </style></head><body><main class="sheet">
 <header class="top"><div><img class="brand-logo" src="/assets/logo/araina-logo-dark.png" alt="ARAINA — Empowering To Rise"><p><strong>${escapeHtml(COMPANY_INFO.name)}</strong><br><span class="muted">${escapeHtml(COMPANY_INFO.address)}<br>${escapeHtml(COMPANY_INFO.phone)}</span></p></div><div class="right"><div class="title">ORDER RECEIPT</div><div class="number">#${escapeHtml(order.orderNumber)}</div><div class="muted">${escapeHtml(formatDateTime(order.createdAt))}</div></div></header>
 <section class="people"><div class="card"><p class="label">Ordered by</p><div class="person">${escapeHtml(order.orderedByName)}</div><div class="info">${escapeHtml(formatPhone(order.orderedByMobile || ""))}</div></div><div class="card"><p class="label">Ordered for · ${order.recipientType === "other" ? "Someone else" : "Myself"}</p><div class="person">${escapeHtml(recipient.name || order.deliveryRecipientName)}</div><div class="info">${escapeHtml(formatPhone(recipient.mobile || ""))}${recipient.alternateMobile ? ` · Alt: ${escapeHtml(formatPhone(recipient.alternateMobile))}` : ""}</div><div class="info">${addressHtml}</div></div></section>
 <p class="label">Order details</p><table><thead><tr><th>Product</th><th>Package</th><th>Rate / box</th><th>Amount</th></tr></thead><tbody><tr><td><strong>${escapeHtml(item.product || "Araina Sanitary Pads")}</strong></td><td>${escapeHtml(getPackageLabel(item))}</td><td>${escapeHtml(formatCurrency(item.pricePerBox || 0))}</td><td>${escapeHtml(formatCurrency(item.subtotal || 0))}</td></tr></tbody></table>
-<div class="total"><div class="sum"><span>Subtotal</span><strong>${escapeHtml(formatCurrency(order.subtotal))}</strong></div>${order.referralCodeUsed ? `<div class="sum"><span>Referral code used</span><strong>${escapeHtml(order.referralCodeUsed)}</strong></div>` : ""}${order.referralDiscount ? `<div class="sum"><span>Referral code discount</span><strong>−${escapeHtml(formatCurrency(order.referralDiscount))}</strong></div>` : ""}${order.pointsRedeemed ? `<div class="sum"><span>Wallet points redeemed</span><strong>−${escapeHtml(formatCurrency(order.pointsRedeemed))}</strong></div>` : ""}${order.deliveryMethod === "courier" ? `<div class="sum"><span>Courier charges</span><strong>${deliveryCharges > 0 ? escapeHtml(formatCurrency(deliveryCharges)) : "Free delivery"}</strong></div>` : ""}<div class="sum grand"><span>Amount to pay</span><span>${escapeHtml(formatCurrency(order.total))}</span></div></div>
+<div class="total"><div class="sum"><span>Subtotal</span><strong>${escapeHtml(formatCurrency(order.subtotal))}</strong></div>${order.referralCodeUsed ? `<div class="sum"><span>Referral code used</span><strong>${escapeHtml(order.referralCodeUsed)}</strong></div>` : ""}${order.referralDiscount ? `<div class="sum"><span>Referral code discount</span><strong>−${escapeHtml(formatCurrency(order.referralDiscount))}</strong></div>` : ""}${order.pointsRedeemed ? `<div class="sum"><span>Wallet points redeemed</span><strong>−${escapeHtml(formatCurrency(order.pointsRedeemed))}</strong></div>` : ""}${order.deliveryMethod === "courier" ? `<div class="sum"><span>Courier charges</span><strong>${deliveryCharges > 0 ? escapeHtml(formatCurrency(deliveryCharges)) : "Free delivery"}</strong></div>` : ""}<div class="sum grand"><span>Amount paid</span><span>${escapeHtml(formatCurrency(order.total))}</span></div></div>
 ${order.deliveryMethod === "courier" ? `<div class="status">The parcel will be delivered by courier within 4-5 days.</div>` : ""}
 <div class="status"><strong>Delivery method:</strong> ${escapeHtml(getDeliveryMethodLabel(order.deliveryMethod))} · <strong>Order status:</strong> ${escapeHtml(order.orderStatus)} · <strong>Payment:</strong> ${escapeHtml(paymentStatus)}</div>
 ${paymentDetails}
@@ -185,6 +185,9 @@ const OrdersPage = () => {
   const [paymentFeedback, setPaymentFeedback] = useState("");
   const [paymentFailed, setPaymentFailed] = useState(false);
   const [receiptOrder, setReceiptOrder] = useState(null);
+  const [recentOrderNumber, setRecentOrderNumber] = useState(
+    paymentStatus === "success" ? paymentOrderNumber : null,
+  );
   const [catalog, setCatalog] = useState([]);
   const [orders, setOrders] = useState([]);
   const [referralCode, setReferralCode] = useState("");
@@ -263,11 +266,19 @@ const OrdersPage = () => {
           order.paymentStatus === "success",
       );
       if (verifiedOrder) {
-        setReceiptOrder(verifiedOrder);
+        setActiveTab("order-history");
+        setRecentOrderNumber(verifiedOrder.orderNumber);
         setPaymentFeedback(
           "Your payment is confirmed and your order is complete.",
         );
       } else {
+        const latestSuccessfulOrder = orderHistory.find(
+          (order) => order.paymentStatus === "success",
+        );
+        if (latestSuccessfulOrder) {
+          setActiveTab("order-history");
+          setRecentOrderNumber(latestSuccessfulOrder.orderNumber);
+        }
         setPaymentFeedback(
           "We’re still confirming your payment. Your order will appear here once it’s verified. Please don’t pay again yet.",
         );
@@ -413,6 +424,23 @@ const OrdersPage = () => {
       )
       .finally(() => setIsLoading(false));
   }, [loadOrderData]);
+
+  useEffect(() => {
+    if (
+      isLoading ||
+      activeTab !== "order-history" ||
+      paymentStatus !== "success" ||
+      !recentOrderNumber
+    ) {
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      document
+        .getElementById(`order-${recentOrderNumber}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isLoading, activeTab, paymentStatus, recentOrderNumber, orders]);
 
   useEffect(() => {
     if (!paymentStatus) return;
@@ -837,7 +865,7 @@ const OrdersPage = () => {
                             Discount {formatCurrency(tier.discount)}
                           </span>
                           <span className="mt-1 block text-[10px] text-green-700">
-                            Discount {tier.discountPercentage.toFixed(2)}%
+                            {Math.round(tier.discountPercentage)}% Off
                           </span>
                           <span className="mt-2 block text-sm font-bold text-araina-pink sm:text-base">
                             {formatCurrency(tier.executiveRate)}
@@ -1169,7 +1197,6 @@ const OrdersPage = () => {
                         }}
                         placeholder="Enter referral code"
                         className={`${inputClass} mt-2`}
-                        disabled={Boolean(user?.profile?.referredByCode || user?.profile?.referralCodeUsedForOrder)}
                       />
                       {fieldErrors.referralCode && (
                         <p className="mt-1 text-[11px] normal-case tracking-normal text-red-600">
@@ -1520,10 +1547,11 @@ const OrdersPage = () => {
                 const isNewlyPlacedOrder =
                   paymentStatus === "success" &&
                   order.paymentStatus === "success" &&
-                  order.orderNumber === paymentOrderNumber;
+                  order.orderNumber === recentOrderNumber;
                 return (
                   <article
                     key={order.id}
+                    id={`order-${order.orderNumber}`}
                     className={`rounded-2xl border bg-white p-5 shadow-sm sm:p-6 ${
                       isNewlyPlacedOrder
                         ? "border-2 border-araina-pink/40 bg-araina-pink/5 shadow-md shadow-araina-pink/10"

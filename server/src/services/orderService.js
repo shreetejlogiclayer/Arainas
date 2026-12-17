@@ -50,12 +50,6 @@ export const validateReferralCodeForUser = async (userId, referralCode) => {
     where: { userId },
   });
   if (!user) throw new Error("User profile was not found");
-  if (user.referralCodeUsedForOrder || user.referredByCode) {
-    return {
-      valid: false,
-      message: "This account has already used a referral code",
-    };
-  }
   if (normalizedCode === user.referralCode) {
     return { valid: false, message: "You cannot use your own referral code" };
   }
@@ -78,7 +72,7 @@ const applyReferralRewards = async (transaction, userId, boxes, referralCodeUsed
   const profile = await transaction.profile.findUnique({
     where: { userId },
   });
-  if (!profile || profile.referralCodeUsedForOrder) {
+  if (!profile) {
     return;
   }
 
@@ -87,18 +81,6 @@ const applyReferralRewards = async (transaction, userId, boxes, referralCodeUsed
   });
   if (!referrerProfile || referrerProfile.userId === userId) return;
 
-  const claimedOnce = await transaction.profile.updateMany({
-    where: {
-      userId,
-      referralCodeUsedForOrder: false,
-      referredByCode: null,
-    },
-    data: {
-      referredByCode: referralCodeUsed,
-      referralCodeUsedForOrder: true,
-    },
-  });
-  if (claimedOnce.count !== 1) return;
   await transaction.profile.update({
     where: { userId: referrerProfile.userId },
     data: { referralPoints: { increment: 20 * boxes } },
@@ -536,12 +518,6 @@ const prepareOrderDetails = async (userId, input) => {
   let referralCodeUsed = null;
   let referralDiscount = 0;
   if (referralCode) {
-    if (
-      user.profile?.referralCodeUsedForOrder ||
-      user.profile?.referredByCode
-    ) {
-      throw new Error("This account has already used a referral code");
-    }
     if (referralCode === user.profile?.referralCode) {
       throw new Error("You cannot use your own referral code");
     }
