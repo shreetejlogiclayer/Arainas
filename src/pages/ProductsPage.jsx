@@ -327,7 +327,7 @@ const ProductsPage = () => {
               Choose Your Pack
             </h2>
             <p className="mx-auto mb-5 inline-flex rounded-full border border-araina-pink/15 bg-araina-white px-5 py-2.5 text-sm font-semibold text-araina-black shadow-sm">
-              1 box = 6 XL + 4 XXL = 10 pads
+              1 box = 6 XL (280mm) + 4 XXL (330mm) = 10 Pads
             </p>
             <p className="text-sm leading-relaxed text-araina-black/65">
               Explore our pack options and current prices.

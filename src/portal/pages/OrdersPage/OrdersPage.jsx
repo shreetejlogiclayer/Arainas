@@ -93,7 +93,7 @@ const getDeliveryMethodLabel = (method) =>
 
 const getCourierDeliveryCharges = (deliveryMethod, boxes) =>
   deliveryMethod === "courier" && boxes === 20
-    ? 99
+    ? 150
     : 0;
 
 const getPackageLabel = (item) => {
@@ -843,7 +843,7 @@ const OrdersPage = () => {
                       <span className="text-araina-pink">*</span>
                     </legend>
                     <p className="mb-4 rounded-xl border border-araina-pink/15 bg-araina-pink/[0.04] px-4 py-3 text-center text-sm font-semibold text-araina-black">
-                      1 box = 6 XL + 4 XXL = 10 pads
+                      1 box = 6 XL (280mm) + 4 XXL (330mm) = 10 Pads
                     </p>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                       {product?.quantities.map((tier) => {
@@ -879,7 +879,7 @@ const OrdersPage = () => {
                             Discount {formatCurrency(tier.discount)}
                           </span>
                           <span className="mt-1 block text-xs text-green-700">
-                            {Math.round(tier.discountPercentage)}% Off
+                            Upto {Math.round(tier.discountPercentage)}% Off
                           </span>
                           <span className="mt-2 block text-sm font-bold text-araina-pink sm:text-base">
                             {formatCurrency(tier.executiveRate)}

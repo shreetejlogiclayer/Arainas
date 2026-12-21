@@ -39,7 +39,7 @@ const failedPayuStatuses = new Set([
   "bounced",
 ]);
 const getCourierDeliveryCharges = (deliveryMethod, boxes) =>
-  deliveryMethod === "courier" && boxes === 20 ? 99 : 0;
+  deliveryMethod === "courier" && boxes === 20 ? 150 : 0;
 
 export const validateReferralCodeForUser = async (userId, referralCode) => {
   const normalizedCode =
