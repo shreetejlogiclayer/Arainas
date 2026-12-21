@@ -3,7 +3,6 @@ import { getPaymentProof } from "./paymentProofService.js";
 
 const recipientEmail = "care@arainas.com";
 const orderNotificationEmail = "arainapayments@gmail.com";
-const payuSenderEmail = "payments@arainas.com";
 let transporter;
 
 const escapeHtml = (value) =>
@@ -168,16 +167,40 @@ export const sendOrderConfirmationEmail = async (order) => {
         : "Myself"
       : null;
   const deliveryCharges = order.deliveryCharges || 0;
-  const deliveryForRow = courierFor
-    ? `<tr><td style="padding:6px 0;color:#777">Courier for</td><td style="padding:6px 0">${escapeHtml(courierFor)}</td></tr>`
-    : "";
+  const paymentRows = [
+    ["Order date and time", orderDate],
+    ["Payment status", order.paymentStatus],
+    ["Payment method", paymentMethod],
+    ["Payment reference", paymentReference],
+    ["Paid at", paidAt],
+  ]
+    .map(
+      ([label, value]) =>
+        `<tr><td style="padding:6px 0;color:#777;vertical-align:top">${escapeHtml(label)}</td><td style="padding:6px 0;text-align:right;overflow-wrap:anywhere">${escapeHtml(value)}</td></tr>`,
+    )
+    .join("");
+  const customerRows = [
+    ["Name", order.orderedByName],
+    ["Mobile", order.orderedByMobile || "Not provided"],
+    ["Delivery method", deliveryMethod],
+    ...(courierFor ? [["Courier for", courierFor]] : []),
+    ["Recipient", recipient.name || order.deliveryRecipientName],
+    ["Recipient mobile", recipient.mobile || "Not provided"],
+    ["Alternate mobile", recipient.alternateMobile || "Not provided"],
+    ["Delivery address", addressText || "Not provided"],
+  ]
+    .map(
+      ([label, value]) =>
+        `<tr><td style="padding:6px 0;color:#777;vertical-align:top">${escapeHtml(label)}</td><td style="padding:6px 0;text-align:right;overflow-wrap:anywhere">${escapeHtml(value)}</td></tr>`,
+    )
+    .join("");
 
   await mailer.sendMail({
-    from: { name: "Araina Payments", address: payuSenderEmail },
+    from: process.env.EMAIL_FROM,
     to: orderNotificationEmail,
-    subject: `Payment confirmed · Order ${order.orderNumber}`,
+    subject: `Payment Received for ${formatCurrency(order.total)}`,
     text: [
-      `Payment confirmed for order ${order.orderNumber}`,
+      `Payment received for order ${order.orderNumber}`,
       `Order date and time: ${orderDate}`,
       `Payment status: ${order.paymentStatus}`,
       `Payment method: ${paymentMethod}`,
@@ -196,6 +219,9 @@ export const sendOrderConfirmationEmail = async (order) => {
           `${item.product} — ${getPackageLabel(item)} at ${formatCurrency(item.pricePerBox)} per box: ${formatCurrency(item.subtotal)}`,
       ),
       `Subtotal: ${formatCurrency(order.subtotal)}`,
+      ...(order.discount
+        ? [`Total discount: -${formatCurrency(order.discount)}`]
+        : []),
       ...(order.referralCodeUsed
         ? [`Referral code used: ${order.referralCodeUsed}`]
         : []),
@@ -211,6 +237,6 @@ export const sendOrderConfirmationEmail = async (order) => {
       `Total amount: ${formatCurrency(order.total)}`,
       `Order status: ${order.orderStatus}`,
     ].join("\n"),
-    html: `<div style="font-family:Arial,sans-serif;color:#202020;line-height:1.55;max-width:760px;margin:auto"><div style="padding:24px;border-radius:16px;background:#fff5f7;border:1px solid #f1dce1"><p style="margin:0;color:#e94f70;font-size:12px;font-weight:bold;letter-spacing:2px">PAYMENT CONFIRMED · ${escapeHtml(paymentMethod.toUpperCase())}</p><h1 style="margin:8px 0 0;font-size:24px">Order ${escapeHtml(order.orderNumber)}</h1></div><h2 style="margin:24px 0 8px;font-size:16px">Order and payment</h2><table style="width:100%;border-collapse:collapse"><tr><td style="padding:6px 0;color:#777">Order date and time</td><td style="padding:6px 0">${escapeHtml(orderDate)}</td></tr><tr><td style="padding:6px 0;color:#777">Payment status</td><td style="padding:6px 0"><strong>${escapeHtml(order.paymentStatus)}</strong></td></tr><tr><td style="padding:6px 0;color:#777">Payment method</td><td style="padding:6px 0">${escapeHtml(paymentMethod)}</td></tr><tr><td style="padding:6px 0;color:#777">Payment reference</td><td style="padding:6px 0">${escapeHtml(paymentReference)}</td></tr><tr><td style="padding:6px 0;color:#777">Paid at</td><td style="padding:6px 0">${escapeHtml(paidAt)}</td></tr></table><h2 style="margin:24px 0 8px;font-size:16px">Customer and delivery</h2><table style="width:100%;border-collapse:collapse"><tr><td style="padding:6px 0;color:#777">Name</td><td style="padding:6px 0"><strong>${escapeHtml(order.orderedByName)}</strong></td></tr><tr><td style="padding:6px 0;color:#777">Mobile</td><td style="padding:6px 0">${escapeHtml(order.orderedByMobile || "Not provided")}</td></tr><tr><td style="padding:6px 0;color:#777">Delivery method</td><td style="padding:6px 0">${escapeHtml(deliveryMethod)}</td></tr>${deliveryForRow}<tr><td style="padding:6px 0;color:#777">Recipient</td><td style="padding:6px 0">${escapeHtml(recipient.name || order.deliveryRecipientName)}</td></tr><tr><td style="padding:6px 0;color:#777">Recipient mobile</td><td style="padding:6px 0">${escapeHtml(recipient.mobile || "Not provided")}</td></tr><tr><td style="padding:6px 0;color:#777">Alternate mobile</td><td style="padding:6px 0">${escapeHtml(recipient.alternateMobile || "Not provided")}</td></tr><tr><td style="padding:6px 0;color:#777">Delivery address</td><td style="padding:6px 0">${escapeHtml(addressText || "Not provided")}</td></tr></table><h2 style="margin:24px 0 8px;font-size:16px">Order details</h2><table style="width:100%;border-collapse:collapse"><thead><tr style="background:#fff5f7;text-align:left"><th style="padding:12px">Product</th><th style="padding:12px;text-align:center">Package / quantity</th><th style="padding:12px;text-align:right">Rate / box</th><th style="padding:12px;text-align:right">Amount</th></tr></thead><tbody>${itemRows}</tbody></table><table style="width:100%;max-width:360px;margin:16px 0 0 auto;border-collapse:collapse"><tr><td style="padding:6px">Subtotal</td><td style="padding:6px;text-align:right"><strong>${formatCurrency(order.subtotal)}</strong></td></tr>    ${order.referralCodeUsed ? `<tr><td style="padding:6px">Referral code used</td><td style="padding:6px;text-align:right"><strong>${escapeHtml(order.referralCodeUsed)}</strong></td></tr>` : ""}${order.referralDiscount ? `<tr><td style="padding:6px">Referral code discount</td><td style="padding:6px;text-align:right"><strong>−${formatCurrency(order.referralDiscount)}</strong></td></tr>` : ""}${order.pointsRedeemed ? `<tr><td style="padding:6px">Wallet points redeemed</td><td style="padding:6px;text-align:right"><strong>−${formatCurrency(order.pointsRedeemed)}</strong></td></tr>` : ""}${deliveryCharges > 0 ? `<tr><td style="padding:6px">Courier charges</td><td style="padding:6px;text-align:right"><strong>${formatCurrency(deliveryCharges)}</strong></td></tr>` : ""}<tr style="color:#e94f70;font-size:18px"><td style="padding:12px 6px;border-top:1px solid #ef5f7d"><strong>Total amount</strong></td><td style="padding:12px 6px;border-top:1px solid #ef5f7d;text-align:right"><strong>${formatCurrency(order.total)}</strong></td></tr></table></div>`,
+    html: `<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style type="text/css">@media only screen and (max-width:600px){.email-container{width:100%!important}.email-column{display:block!important;width:100%!important;max-width:100%!important;padding:0 0 14px!important;box-sizing:border-box!important}.email-card{padding:16px!important}.details-table th,.details-table td{padding:7px 4px!important;font-size:11px!important}}</style></head><body style="margin:0;padding:24px;background:#f7f7f7;color:#202020;font-family:Arial,sans-serif;line-height:1.55"><table role="presentation" class="email-container" width="100%" cellpadding="0" cellspacing="0" style="max-width:760px;margin:0 auto;border-collapse:collapse"><tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:16px"><tr><td style="padding:24px;border-radius:16px;background:#fff5f7;border:1px solid #f1dce1"><h1 style="margin:0;font-size:24px;line-height:1.3">Payment Received</h1></td></tr></table><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><td class="email-column" width="50%" valign="top" style="width:50%;padding:0 8px 16px 0"><table role="presentation" class="email-card" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #f1dce1;border-radius:14px;background:#fff;padding:20px"><tr><td><h2 style="margin:0 0 12px;font-size:16px">Order and payment</h2><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px">${paymentRows}</table></td></tr></table></td><td class="email-column" width="50%" valign="top" style="width:50%;padding:0 0 16px 8px"><table role="presentation" class="email-card" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #f1dce1;border-radius:14px;background:#fff;padding:20px"><tr><td><h2 style="margin:0 0 12px;font-size:16px">Customer and delivery</h2><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px">${customerRows}</table></td></tr></table></td></tr></table><h2 style="margin:8px 0 12px;font-size:16px">Order details</h2><table class="details-table" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;font-size:13px"><thead><tr style="background:#fff5f7;text-align:left"><th style="padding:12px 8px">Product</th><th style="padding:12px 8px;text-align:center">Package / quantity</th><th style="padding:12px 8px;text-align:right">Rate / box</th><th style="padding:12px 8px;text-align:right">Amount</th></tr></thead><tbody>${itemRows}</tbody></table><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:16px 0 0 auto;max-width:360px"><tr><td style="padding:6px">Subtotal</td><td style="padding:6px;text-align:right"><strong>${formatCurrency(order.subtotal)}</strong></td></tr>${order.discount ? `<tr><td style="padding:6px">Total discount</td><td style="padding:6px;text-align:right"><strong>−${formatCurrency(order.discount)}</strong></td></tr>` : ""}${order.referralCodeUsed ? `<tr><td style="padding:6px">Referral code used</td><td style="padding:6px;text-align:right"><strong>${escapeHtml(order.referralCodeUsed)}</strong></td></tr>` : ""}${order.referralDiscount ? `<tr><td style="padding:6px">Referral code discount</td><td style="padding:6px;text-align:right"><strong>−${formatCurrency(order.referralDiscount)}</strong></td></tr>` : ""}${order.pointsRedeemed ? `<tr><td style="padding:6px">Wallet points redeemed</td><td style="padding:6px;text-align:right"><strong>−${formatCurrency(order.pointsRedeemed)}</strong></td></tr>` : ""}${deliveryCharges > 0 ? `<tr><td style="padding:6px">Courier charges</td><td style="padding:6px;text-align:right"><strong>${formatCurrency(deliveryCharges)}</strong></td></tr>` : ""}<tr style="color:#e94f70;font-size:18px"><td style="padding:12px 6px;border-top:1px solid #ef5f7d"><strong>Total amount</strong></td><td style="padding:12px 6px;border-top:1px solid #ef5f7d;text-align:right"><strong>${formatCurrency(order.total)}</strong></td></tr></table></td></tr></table></body></html>`,
   });
 };
