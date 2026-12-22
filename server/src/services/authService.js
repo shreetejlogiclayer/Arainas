@@ -590,8 +590,6 @@ export const updateUserProfile = async (userId, profileData) => {
   const cleanedAlternateMobile = alternateMobile?.trim()
     ? cleanPhone(alternateMobile)
     : null;
-  const normalizedReferralCode = referredByCode?.trim().toUpperCase() || null;
-
   if (
     cleanedAlternateMobile &&
     !isValidIndianPhone(cleanedAlternateMobile)
@@ -599,19 +597,23 @@ export const updateUserProfile = async (userId, profileData) => {
     throw new Error("Enter a valid 10-digit Indian alternate mobile number");
   }
 
-  if (normalizedReferralCode && normalizedReferralCode.length > 50) {
-    throw new Error("Referral codes must be 50 characters or fewer");
-  }
-
   const existingProfile = await prisma.profile.findUnique({
     where: { userId },
     select: { referredByCode: true },
   });
-  if (
-    existingProfile?.referredByCode &&
-    normalizedReferralCode !== existingProfile.referredByCode
-  ) {
-    throw new Error("A referral code cannot be changed after it is saved");
+
+  let normalizedReferralCode = existingProfile?.referredByCode || null;
+  if (referredByCode !== undefined) {
+    normalizedReferralCode = referredByCode?.trim().toUpperCase() || null;
+    if (normalizedReferralCode && normalizedReferralCode.length > 50) {
+      throw new Error("Referral codes must be 50 characters or fewer");
+    }
+    if (
+      existingProfile?.referredByCode &&
+      normalizedReferralCode !== existingProfile.referredByCode
+    ) {
+      throw new Error("A referral code cannot be changed after it is saved");
+    }
   }
 
   let referrerUserId = null;

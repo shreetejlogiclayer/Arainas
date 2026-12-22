@@ -24,7 +24,6 @@ const fieldClassName =
 const initialForm = {
   fullName: "",
   alternateMobile: "",
-  referredByCode: "",
   houseNumber: "",
   building: "",
   street: "",
@@ -40,7 +39,6 @@ const initialForm = {
 const fieldLabels = {
   fullName: "Full name",
   alternateMobile: "Alternate mobile",
-  referredByCode: "Referral code",
   houseNumber: "House / flat number",
   building: "Building / apartment",
   street: "Street / road",
@@ -56,7 +54,6 @@ const fieldLabels = {
 const fieldMaxLengths = {
   fullName: 255,
   alternateMobile: 20,
-  referredByCode: 50,
   houseNumber: 100,
   building: 100,
   street: 255,
@@ -100,7 +97,6 @@ const ProfileForm = ({ mode = "create", children }) => {
           ...initialForm,
           fullName: profile.fullName || "",
           alternateMobile: profile.alternateMobile || "",
-          referredByCode: profile.referredByCode || "",
           houseNumber: address.houseNumber || "",
           building: address.building || "",
           street: address.street || "",
@@ -139,11 +135,9 @@ const ProfileForm = ({ mode = "create", children }) => {
     setForm((current) => ({
       ...current,
       [name]:
-        name === "referredByCode"
-          ? value.toUpperCase()
-          : name === "pinCode"
-            ? value.replace(/\D/g, "").slice(0, 6)
-            : value,
+        name === "pinCode"
+          ? value.replace(/\D/g, "").slice(0, 6)
+          : value,
     }));
     setFieldErrors((current) => ({ ...current, [name]: "" }));
     setError("");
@@ -184,13 +178,9 @@ const ProfileForm = ({ mode = "create", children }) => {
     if (form.pinCode.trim() && !isValidPIN(form.pinCode)) {
       nextErrors.pinCode = "Enter a valid 6-digit PIN code.";
     }
-    if (form.referredByCode.trim().length > 50) {
-      nextErrors.referredByCode = "Referral code must be 50 characters or fewer.";
-    }
-
     for (const [field, maxLength] of Object.entries(fieldMaxLengths)) {
       if (field === "fullName" || field === "alternateMobile" ||
-          field === "referredByCode" || field === "pinCode") continue;
+          field === "pinCode") continue;
       if (form[field].trim().length > maxLength) {
         nextErrors[field] = `${fieldLabels[field]} must be ${maxLength} characters or fewer.`;
       }
@@ -214,7 +204,6 @@ const ProfileForm = ({ mode = "create", children }) => {
         body: JSON.stringify({
           fullName: form.fullName.trim(),
           alternateMobile: form.alternateMobile.trim(),
-          referredByCode: form.referredByCode.trim(),
           address: {
             houseNumber: form.houseNumber.trim(),
             building: form.building.trim(),
@@ -295,11 +284,6 @@ const ProfileForm = ({ mode = "create", children }) => {
       {fieldErrors[name] && (
         <p id={`${name}-error`} className="mt-1.5 text-xs text-red-600">
           {fieldErrors[name]}
-        </p>
-      )}
-      {name === "referredByCode" && !readOnly && (
-        <p className="mt-1.5 text-xs text-araina-black/55">
-          Referral rewards are applied when you save your profile.
         </p>
       )}
     </div>
@@ -419,14 +403,6 @@ const ProfileForm = ({ mode = "create", children }) => {
                       inputMode: "tel",
                       type: "tel",
                     })}
-                    {!isEditing &&
-                      renderField("referredByCode", { optional: true })}
-                    {isEditing &&
-                      form.referredByCode &&
-                      renderField("referredByCode", {
-                        optional: true,
-                        readOnly: true,
-                      })}
                   </div>
                 </section>
 
