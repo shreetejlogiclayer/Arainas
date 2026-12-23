@@ -20,9 +20,10 @@ const DashboardPage = () => {
     const controller = new AbortController();
     const loadUser = async () => {
       try {
-        const [accountResult, ordersResult] = await Promise.allSettled([
+        const [accountResult, ordersResult, referralsResult] = await Promise.allSettled([
           requestPortalJson("/api/auth/me", { signal: controller.signal }),
           requestPortalJson("/api/orders", { signal: controller.signal }),
+          requestPortalJson("/api/auth/referrals", { signal: controller.signal }),
         ]);
         if (accountResult.status === "rejected") throw accountResult.reason;
         const user = accountResult.value;
@@ -32,6 +33,7 @@ const DashboardPage = () => {
         setUserData({
           name: user.profile?.fullName?.trim() || "Araina Member",
           mobile: user.mobile,
+          referralCode: null,
           totalOrders: null,
           referralCount: 0,
           referralPoints: user.profile?.referralPoints || 0,
@@ -39,6 +41,7 @@ const DashboardPage = () => {
         if (user.mobile) localStorage.setItem("userMobile", user.mobile);
         localStorage.removeItem("userEmail");
 
+        const dashboardErrors = [];
         if (ordersResult.status === "fulfilled") {
           if (Array.isArray(ordersResult.value)) {
             setUserData((current) => ({
@@ -46,16 +49,35 @@ const DashboardPage = () => {
               totalOrders: ordersResult.value.length,
             }));
           } else {
-            setLoadError("We couldn’t load your order count. Please try again.");
+            dashboardErrors.push("We couldn’t load your order count. Please try again.");
           }
         } else {
-          setLoadError(
+          dashboardErrors.push(
             getPortalErrorMessage(
               ordersResult.reason,
               "We couldn’t load your order count. Please try again.",
             ),
           );
         }
+        if (
+          referralsResult.status === "fulfilled" &&
+          typeof referralsResult.value?.referralCode === "string"
+        ) {
+          setUserData((current) => ({
+            ...current,
+            referralCode: referralsResult.value.referralCode,
+          }));
+        } else {
+          dashboardErrors.push(
+            referralsResult.status === "rejected"
+              ? getPortalErrorMessage(
+                  referralsResult.reason,
+                  "We couldn’t load your referral code. Please try again.",
+                )
+              : "We couldn’t load your referral code. Please try again.",
+          );
+        }
+        if (dashboardErrors.length) setLoadError(dashboardErrors.join(" "));
       } catch (error) {
         if (error.name !== "AbortError") {
           setLoadError(
@@ -100,9 +122,15 @@ const DashboardPage = () => {
           <p className="text-araina-black/60 text-base">
             Here's your Araina Member Dashboard
           </p>
-          <div className="mt-4 inline-flex flex-col gap-1 rounded-xl border border-araina-pink/10 bg-white/75 px-4 py-3 text-left sm:flex-row sm:items-center sm:gap-5">
+          <div className="mt-4 inline-flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl border border-araina-pink/10 bg-white/75 px-4 py-3 text-left">
             <span className="text-sm font-semibold text-araina-black">
               Mobile: {userData?.mobile ? formatPhone(userData.mobile) : "Not available"}
+            </span>
+            <span className="text-sm font-semibold text-araina-black">
+              Referral code:{" "}
+              <code className="break-all tracking-wider text-araina-pink">
+                {userData?.referralCode || "Not available"}
+              </code>
             </span>
           </div>
         </div>

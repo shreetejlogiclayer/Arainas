@@ -40,6 +40,19 @@ const failedPayuStatuses = new Set([
 ]);
 const getCourierDeliveryCharges = (deliveryMethod, boxes) =>
   deliveryMethod === "courier" && boxes === 20 ? 150 : 0;
+const reciprocalReferralMessage =
+  "This person has already used your referral code, so you can’t use theirs.";
+
+const hasReciprocalReferral = (userId, referrerUserId) =>
+  prisma.referral.findUnique({
+    where: {
+      referrerUserId_referredUserId: {
+        referrerUserId: userId,
+        referredUserId: referrerUserId,
+      },
+    },
+    select: { id: true },
+  });
 
 export const validateReferralCodeForUser = async (userId, referralCode) => {
   const normalizedCode =
@@ -62,6 +75,9 @@ export const validateReferralCodeForUser = async (userId, referralCode) => {
   });
   if (!referrer) {
     return { valid: false, message: "Referral code was not found" };
+  }
+  if (await hasReciprocalReferral(userId, referrer.userId)) {
+    return { valid: false, message: reciprocalReferralMessage };
   }
   return { valid: true, message: "Referral code applied" };
 };
@@ -529,6 +545,9 @@ const prepareOrderDetails = async (userId, input) => {
     });
     if (!referrer) {
       throw new Error("Referral code was not found");
+    }
+    if (await hasReciprocalReferral(userId, referrer.userId)) {
+      throw new Error(reciprocalReferralMessage);
     }
     referralCodeUsed = referralCode;
     referralDiscount = tier.boxes * 5;
