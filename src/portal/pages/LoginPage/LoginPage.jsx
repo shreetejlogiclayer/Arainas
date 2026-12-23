@@ -9,7 +9,6 @@ const LoginPage = ({ onAuthenticated }) => {
   const navigate = useNavigate();
   const [mobile, setMobile] = useState("");
   const [otp, setOtp] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
   const [otpRequested, setOtpRequested] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
@@ -77,7 +76,7 @@ const LoginPage = ({ onAuthenticated }) => {
       const user = await requestPortalJson("/api/auth/login/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mobile, otp, rememberMe }),
+        body: JSON.stringify({ mobile, otp, rememberMe: false }),
       });
 
       localStorage.setItem("authToken", "session");
@@ -201,17 +200,6 @@ const LoginPage = ({ onAuthenticated }) => {
           </div>
         )}
 
-        <label className="flex items-center gap-2 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={rememberMe}
-            onChange={(e) => setRememberMe(e.target.checked)}
-            disabled={isLoading}
-            className="w-4 h-4 rounded border-araina-pink/30 text-araina-pink focus:ring-2 focus:ring-araina-pink/50"
-          />
-          <span className="text-xs text-araina-black/70">Remember me</span>
-        </label>
-
         <button
           type="submit"
           disabled={isLoading || (otpRequested && otp.length !== 6)}
@@ -226,15 +214,6 @@ const LoginPage = ({ onAuthenticated }) => {
               : "Send OTP"}
         </button>
 
-        <div className="flex justify-center">
-          <Link
-            to="/portal/forgot-password"
-            className="text-xs text-araina-pink hover:text-araina-pink/80 transition-colors font-medium"
-          >
-            Forgot Password?
-          </Link>
-        </div>
-
         <div className="relative">
           <div className="absolute inset-0 flex items-center">
             <div className="w-full border-t border-araina-pink/10" />
@@ -244,15 +223,12 @@ const LoginPage = ({ onAuthenticated }) => {
           </div>
         </div>
 
-        <p className="text-center text-sm text-araina-black/70">
-          Don't have an account?{" "}
-          <Link
-            to="/portal/register"
-            className="text-araina-pink hover:text-araina-pink/80 font-semibold transition-colors"
-          >
-            Create Account
-          </Link>
-        </p>
+        <Link
+          to="/"
+          className="inline-flex w-full items-center justify-center rounded-lg border-2 border-araina-pink py-3 text-xs font-semibold uppercase tracking-widest text-araina-pink transition-all hover:bg-araina-pink hover:text-araina-white"
+        >
+          Visit Araina Website
+        </Link>
       </form>
     </AuthCard>
   );
