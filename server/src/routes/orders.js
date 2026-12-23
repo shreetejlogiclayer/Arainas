@@ -8,6 +8,7 @@ import {
   getOrderPaymentConfiguration,
   getUserOrders,
   processPayuCallback,
+  verifyPayuAttemptForUser,
   validateReferralCodeForUser,
 } from "../services/orderService.js";
 import { getPayuReturnOrigin } from "../services/payuService.js";
@@ -20,7 +21,12 @@ const redirectPayuCallback = async (res, callbackFields) => {
     result = await processPayuCallback(callbackFields);
   } catch (error) {
     console.error("Could not verify PayU payment callback:", error);
-    result = { status: "pending" };
+    result = {
+      status: "pending",
+      ...(typeof callbackFields?.udf1 === "string" && {
+        attemptId: callbackFields.udf1,
+      }),
+    };
   }
 
   const fallbackFrontendUrl =
@@ -50,6 +56,9 @@ const redirectPayuCallback = async (res, callbackFields) => {
   if (result.orderNumber) {
     frontendUrl.searchParams.set("order", result.orderNumber);
   }
+  if (status === "pending" && typeof result.attemptId === "string") {
+    frontendUrl.searchParams.set("attempt", result.attemptId);
+  }
   res.redirect(303, frontendUrl.toString());
 };
 
@@ -73,6 +82,37 @@ router.get("/catalog", async (req, res) => {
 });
 
 router.use(sessionAuthMiddleware);
+
+router.post("/payment-attempt/:attemptId/verify", async (req, res) => {
+  try {
+    const result = await verifyPayuAttemptForUser(
+      req.userId,
+      req.params.attemptId,
+    );
+    if (result.status === "not_found") {
+      return res.status(404).json({
+        error: { status: 404, message: "Payment attempt was not found." },
+      });
+    }
+    return res.json({ success: true, data: result });
+  } catch (error) {
+    const status = isDatabaseUnavailableError(error) ? 503 : 500;
+    console.error("Could not retry PayU payment verification:", {
+      code: error?.code,
+      message: error?.message,
+    });
+    return res.status(status).json({
+      error: {
+        status,
+        ...(status === 503 && { code: "DATABASE_UNAVAILABLE" }),
+        message:
+          status === 503
+            ? "The payment service is temporarily unreachable. Please check your order history again shortly."
+            : "We couldn’t confirm your payment yet. Please check your order history again shortly.",
+      },
+    });
+  }
+});
 
 router.get("/payment-config", (req, res) => {
   try {

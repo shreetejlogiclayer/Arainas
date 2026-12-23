@@ -175,6 +175,7 @@ const addressFieldSpecs = [
 const OrdersPage = () => {
   const paymentStatus = new URLSearchParams(window.location.search).get("payment");
   const paymentOrderNumber = new URLSearchParams(window.location.search).get("order");
+  const paymentAttemptId = new URLSearchParams(window.location.search).get("attempt");
   const paymentReturnReady = useRef(!paymentStatus);
   const paymentReturnNavigationStarted = useRef(false);
   const [activeTab, setActiveTab] = useState(
@@ -474,6 +475,50 @@ const OrdersPage = () => {
     );
     setPaymentFailed(paymentStatus === "failed");
   }, [paymentStatus]);
+
+  useEffect(() => {
+    if (isLoading || paymentStatus !== "pending" || !paymentAttemptId) return;
+    let active = true;
+    const retryPaymentVerification = async () => {
+      for (let retry = 0; retry < 3; retry += 1) {
+        if (!active) return;
+        try {
+          const result = await requestPortalJson(
+            `/api/orders/payment-attempt/${encodeURIComponent(paymentAttemptId)}/verify`,
+            { method: "POST" },
+          );
+          if (!active) return;
+          if (result.status === "success") {
+            const latestOrders = await requestPortalJson("/api/orders");
+            if (!active) return;
+            setOrders(latestOrders);
+            setActiveTab("order-history");
+            setRecentOrderNumber(result.orderNumber || null);
+            setPaymentFeedback("Order placed successfully — payment successful.");
+            setPaymentFailed(false);
+            return;
+          }
+          if (result.status === "failed") {
+            setPaymentFeedback(
+              "Your payment could not be completed, so your order was not placed. Please try again.",
+            );
+            setPaymentFailed(true);
+            return;
+          }
+          if (result.status !== "pending") return;
+        } catch (retryError) {
+          console.error("Could not retry PayU payment verification:", retryError);
+        }
+        if (retry < 2) {
+          await new Promise((resolve) => window.setTimeout(resolve, 3000));
+        }
+      }
+    };
+    void retryPaymentVerification();
+    return () => {
+      active = false;
+    };
+  }, [isLoading, paymentAttemptId, paymentStatus]);
 
   useEffect(() => {
     let active = true;

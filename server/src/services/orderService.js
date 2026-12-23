@@ -855,6 +855,75 @@ const markPayuAttemptFailed = async (attemptId) =>
     }
   });
 
+const processPayuAttempt = async (attempt, returnOrigin = "") => {
+  const withAttemptStatus = (status, details = {}) => ({
+    status,
+    returnOrigin,
+    ...(status === "pending" && { attemptId: attempt.id }),
+    ...details,
+  });
+
+  if (attempt.status === "success") {
+    const order = await prisma.order.findUnique({
+      where: { id: attempt.id },
+      select: { orderNumber: true },
+    });
+    return withAttemptStatus("success", { orderNumber: order?.orderNumber });
+  }
+  if (attempt.status === "failed") return withAttemptStatus("failed");
+
+  const verification = await verifyPayuTransaction(attempt.transactionId);
+  if (!verification.verified) return withAttemptStatus("pending");
+  if (
+    verification.status === "success" &&
+    amountToPaise(String(verification.amount)) === attempt.amount * 100
+  ) {
+    const { order, created } = await createPayuOrderFromAttempt(
+      attempt,
+      attempt.transactionId,
+    );
+    if (created) {
+      try {
+        await sendOrderConfirmationEmail(order);
+      } catch (error) {
+        console.error("Could not email paid PayU order:", {
+          orderNumber: order.orderNumber,
+          code: error?.code,
+          responseCode: error?.responseCode,
+        });
+      }
+    }
+    return withAttemptStatus("success", { orderNumber: order.orderNumber });
+  }
+  if (failedPayuStatuses.has(verification.status)) {
+    await markPayuAttemptFailed(attempt.id);
+    return withAttemptStatus("failed");
+  }
+  return withAttemptStatus("pending");
+};
+
+export const verifyPayuAttemptForUser = async (userId, attemptId) => {
+  const attempt = await prisma.paymentAttempt.findFirst({
+    where: { id: attemptId, userId },
+  });
+  if (!attempt) {
+    const order = await prisma.order.findFirst({
+      where: { id: attemptId, userId, paymentStatus: "success" },
+      select: { orderNumber: true, payment: { select: { provider: true } } },
+    });
+    if (order?.payment?.provider === "payu") {
+      return { status: "success", orderNumber: order.orderNumber };
+    }
+    return { status: "not_found" };
+  }
+
+  const result = await processPayuAttempt(attempt);
+  return {
+    status: result.status,
+    ...(result.orderNumber && { orderNumber: result.orderNumber }),
+  };
+};
+
 export const createPayuCheckoutForUser = async (userId, input, requestOrigin) => {
   if (!isPayuEnabled()) {
     const error = new Error("PayU checkout is not enabled.");
@@ -977,43 +1046,7 @@ export const processPayuCallback = async (callbackFields) => {
     ) {
       return withReturnOrigin("verification_failed");
     }
-    if (attempt.status === "success") {
-      const order = await prisma.order.findUnique({
-        where: { id: attempt.id },
-        select: { orderNumber: true },
-      });
-      return withReturnOrigin("success", { orderNumber: order?.orderNumber });
-    }
-    if (attempt.status === "failed") return withReturnOrigin("failed");
-
-    const verification = await verifyPayuTransaction(callback.transactionId);
-    if (!verification.verified) return withReturnOrigin("pending");
-    if (
-      verification.status === "success" &&
-      amountToPaise(String(verification.amount)) === attempt.amount * 100
-    ) {
-      const { order, created } = await createPayuOrderFromAttempt(
-        attempt,
-        callback.transactionId,
-      );
-      if (created) {
-        try {
-          await sendOrderConfirmationEmail(order);
-        } catch (error) {
-          console.error("Could not email paid PayU order:", {
-            orderNumber: order.orderNumber,
-            code: error?.code,
-            responseCode: error?.responseCode,
-          });
-        }
-      }
-      return withReturnOrigin("success", { orderNumber: order.orderNumber });
-    }
-    if (failedPayuStatuses.has(verification.status)) {
-      await markPayuAttemptFailed(attempt.id);
-      return withReturnOrigin("failed");
-    }
-    return withReturnOrigin("pending");
+    return processPayuAttempt(attempt, callback.returnOrigin);
   }
 
   // Process callbacks for orders created by the earlier PayU integration.

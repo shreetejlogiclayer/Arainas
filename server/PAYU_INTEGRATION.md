@@ -70,15 +70,19 @@ amount.
    backend verifies it with PayU.
 4. Test a declined/cancelled payment. Confirm no order is created and that an
    eligible coupon is released.
-5. Test a pending or unavailable verification response; no order should appear
-   until PayU confirms success.
+5. Test a pending or unavailable verification response; the order page retries
+   verification for the pending payment attempt, and an order is created only
+   after PayU confirms success.
 6. Confirm the PayU dashboard shows the matching transaction and amount, and
    check backend logs for callback/verification errors. Do not log or share the
    merchant salt.
 
-An uncompleted payment leaves a temporary payment attempt, not an order. An
-eligible coupon reservation is released after 30 minutes or when PayU reports
-that payment failed.
+An uncompleted payment leaves a temporary payment attempt, not an order. If
+PayU verification is temporarily unavailable after the callback, the signed
+callback's payment attempt is retried from the authenticated order page; an
+order is still created only after PayU confirms success. An eligible coupon
+reservation is released after 30 minutes or when PayU reports that payment
+failed.
 
 ## Go live
 
