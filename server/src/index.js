@@ -37,6 +37,23 @@ const frontendIndexPath = path.join(frontendDistPath, "index.html");
 let databaseReady = false;
 let shutdownRequested = false;
 let databaseRetryTimer;
+let signalDatabaseReady;
+const databaseReadyPromise = new Promise((resolve) => {
+  signalDatabaseReady = resolve;
+});
+
+const waitForDatabaseReady = async (timeoutMs) => {
+  if (databaseReady) return true;
+  let timeoutId;
+  const ready = await Promise.race([
+    databaseReadyPromise.then(() => true),
+    new Promise((resolve) => {
+      timeoutId = setTimeout(() => resolve(false), timeoutMs);
+    }),
+  ]);
+  clearTimeout(timeoutId);
+  return ready;
+};
 
 const applyPrismaMigrations = async () => {
   const prismaCliPath = fileURLToPath(
@@ -123,8 +140,15 @@ app.get("/api/ready", (_req, res) => {
 
 app.use(
   ["/api/auth", "/api/orders", "/api/admin", "/api/contact"],
-  (_req, res, next) => {
+  async (req, res, next) => {
     if (databaseReady) return next();
+    const isPayuCallback =
+      req.baseUrl === "/api/orders" &&
+      req.path.replace(/\/$/, "") === "/payu/callback" &&
+      ["GET", "POST"].includes(req.method);
+    if (isPayuCallback && (await waitForDatabaseReady(60_000))) {
+      return next();
+    }
     return res.status(503).json({
       error: {
         status: 503,
@@ -218,6 +242,7 @@ export const initializeDatabase = async () => {
     await prisma.$connect();
     await ensureDefaultOrderCatalog();
     databaseReady = true;
+    signalDatabaseReady();
     console.log("✓ Database connected");
     console.log("✓ Database initialization complete");
   } catch (error) {
