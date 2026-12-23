@@ -122,16 +122,26 @@ const DashboardPage = () => {
           <p className="text-araina-black/60 text-base">
             Here's your Araina Member Dashboard
           </p>
-          <div className="mt-4 inline-flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl border border-araina-pink/10 bg-white/75 px-4 py-3 text-left">
-            <span className="text-sm font-semibold text-araina-black">
-              Mobile: {userData?.mobile ? formatPhone(userData.mobile) : "Not available"}
-            </span>
-            <span className="text-sm font-semibold text-araina-black">
-              Referral code:{" "}
-              <code className="break-all tracking-wider text-araina-pink">
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-2xl border border-araina-pink/10 bg-white/75 px-4 py-3 text-left">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-araina-black/50">
+                Mobile
+              </p>
+              <p className="mt-1 text-sm font-semibold text-araina-black">
+                {userData?.mobile ? formatPhone(userData.mobile) : "Not available"}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-araina-pink/15 bg-gradient-to-br from-white via-araina-pink/[0.04] to-araina-blue/[0.08] px-4 py-3 text-left shadow-sm shadow-araina-pink/5">
+              <h2 className="text-sm font-semibold text-araina-black">
+                Your referral code
+              </h2>
+              <p className="mt-0.5 text-xs text-araina-black/55">
+                Share it with a friend
+              </p>
+              <code className="mt-3 inline-flex max-w-full break-all rounded-lg border border-araina-pink/15 bg-white px-3 py-2 text-sm font-semibold tracking-wider text-araina-pink">
                 {userData?.referralCode || "Not available"}
               </code>
-            </span>
+            </div>
           </div>
         </div>
         {loadError && (
