@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { Check, Copy } from "lucide-react";
 import PortalLayout from "../../components/PortalLayout/PortalLayout";
 import { formatPhone } from "../../utils/formatters";
 import { getPortalErrorMessage } from "../../utils/errorMessages";
@@ -15,6 +16,20 @@ const DashboardPage = () => {
   const [userData, setUserData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [referralCodeCopied, setReferralCodeCopied] = useState(false);
+  const [copyError, setCopyError] = useState("");
+
+  const copyReferralCode = async () => {
+    if (!userData?.referralCode) return;
+    try {
+      await navigator.clipboard.writeText(userData.referralCode);
+      setCopyError("");
+      setReferralCodeCopied(true);
+      window.setTimeout(() => setReferralCodeCopied(false), 2000);
+    } catch {
+      setCopyError("Could not access clipboard. Select and copy your referral code.");
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -141,9 +156,26 @@ const DashboardPage = () => {
               <p className="mt-0.5 text-xs text-araina-black/55">
                 Share it with a friend
               </p>
-              <code className="mt-3 inline-flex max-w-full break-all rounded-lg border border-araina-pink/15 bg-white px-3 py-2 text-sm font-semibold tracking-wider text-araina-pink">
-                {userData?.referralCode || "Not available"}
-              </code>
+              <div className="mt-3 flex min-w-0 items-center gap-2">
+                <code className="flex min-w-0 flex-1 items-center break-all rounded-lg border border-araina-pink/15 bg-white px-3 py-2 text-sm font-semibold tracking-wider text-araina-pink">
+                  {userData?.referralCode || "Not available"}
+                </code>
+                <button
+                  type="button"
+                  onClick={copyReferralCode}
+                  disabled={!userData?.referralCode}
+                  aria-label={referralCodeCopied ? "Referral code copied" : "Copy referral code"}
+                  title={referralCodeCopied ? "Copied" : "Copy referral code"}
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-araina-pink/15 bg-white text-araina-pink transition-colors hover:bg-araina-pink/5 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {referralCodeCopied ? <Check size={16} /> : <Copy size={16} />}
+                </button>
+              </div>
+              {copyError && (
+                <p role="alert" className="mt-2 text-[11px] text-red-600">
+                  {copyError}
+                </p>
+              )}
             </div>
           </div>
         </div>
