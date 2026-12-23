@@ -122,8 +122,8 @@ const DashboardPage = () => {
           <p className="text-araina-black/60 text-base">
             Here's your Araina Member Dashboard
           </p>
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl border border-araina-pink/10 bg-white/75 px-4 py-3 text-left">
+          <div className="mt-4 inline-grid max-w-full grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex min-h-24 w-56 max-w-full flex-col justify-center rounded-2xl border border-araina-pink/10 bg-white/75 px-4 py-3 text-left">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-araina-black/50">
                 Mobile
               </p>
@@ -131,7 +131,7 @@ const DashboardPage = () => {
                 {userData?.mobile ? formatPhone(userData.mobile) : "Not available"}
               </p>
             </div>
-            <div className="rounded-2xl border border-araina-pink/15 bg-gradient-to-br from-white via-araina-pink/[0.04] to-araina-blue/[0.08] px-4 py-3 text-left shadow-sm shadow-araina-pink/5">
+            <div className="min-h-24 w-56 max-w-full rounded-2xl border border-araina-pink/15 bg-gradient-to-br from-white via-araina-pink/[0.04] to-araina-blue/[0.08] px-4 py-3 text-left shadow-sm shadow-araina-pink/5">
               <h2 className="text-sm font-semibold text-araina-black">
                 Your referral code
               </h2>
