@@ -42,6 +42,8 @@ const getCourierDeliveryCharges = (deliveryMethod, boxes) =>
   deliveryMethod === "courier" && boxes === 20 ? 150 : 0;
 const reciprocalReferralMessage =
   "This person has already used your referral code, so you can’t use theirs.";
+const lockedReferralCodeMessage =
+  "A referral code cannot be changed after it has been used for an order.";
 
 const hasReciprocalReferral = (userId, referrerUserId) =>
   prisma.referral.findUnique({
@@ -61,8 +63,27 @@ export const validateReferralCodeForUser = async (userId, referralCode) => {
 
   const user = await prisma.profile.findUnique({
     where: { userId },
+    select: {
+      referralCode: true,
+      referredByCode: true,
+      referralCodeUsedForOrder: true,
+    },
   });
   if (!user) throw new Error("User profile was not found");
+  if (user.referralCodeUsedForOrder) {
+    if (normalizedCode !== user.referredByCode) {
+      return { valid: false, message: lockedReferralCodeMessage };
+    }
+    const referrer = await prisma.profile.findUnique({
+      where: { referralCode: normalizedCode },
+      select: { fullName: true },
+    });
+    return {
+      valid: true,
+      message: "Referral code applied",
+      referrerName: referrer?.fullName || null,
+    };
+  }
   if (normalizedCode === user.referralCode) {
     return { valid: false, message: "You cannot use your own referral code" };
   }
@@ -79,7 +100,36 @@ export const validateReferralCodeForUser = async (userId, referralCode) => {
   if (await hasReciprocalReferral(userId, referrer.userId)) {
     return { valid: false, message: reciprocalReferralMessage };
   }
-  return { valid: true, message: "Referral code applied" };
+  return {
+    valid: true,
+    message: "Referral code applied",
+    referrerName: referrer.fullName || null,
+  };
+};
+
+const lockReferralCodeForOrder = async (transaction, userId, referralCode) => {
+  if (!referralCode) return;
+
+  const locked = await transaction.profile.updateMany({
+    where: { userId, referralCodeUsedForOrder: false },
+    data: {
+      referredByCode: referralCode,
+      referralCodeUsedForOrder: true,
+    },
+  });
+  if (locked.count === 1) return;
+
+  const profile = await transaction.profile.findUnique({
+    where: { userId },
+    select: { referredByCode: true, referralCodeUsedForOrder: true },
+  });
+  if (
+    profile?.referralCodeUsedForOrder &&
+    profile.referredByCode === referralCode
+  ) {
+    return;
+  }
+  throw new Error(lockedReferralCodeMessage);
 };
 
 const applyReferralRewards = async (transaction, userId, boxes, referralCodeUsed) => {
@@ -533,23 +583,43 @@ const prepareOrderDetails = async (userId, input) => {
 
   let referralCodeUsed = null;
   let referralDiscount = 0;
-  if (referralCode) {
-    if (referralCode === user.profile?.referralCode) {
+  const previouslyUsedReferralCode = user.profile?.referralCodeUsedForOrder
+    ? user.profile.referredByCode
+    : null;
+  if (user.profile?.referralCodeUsedForOrder && !previouslyUsedReferralCode) {
+    throw new Error(lockedReferralCodeMessage);
+  }
+  if (
+    previouslyUsedReferralCode &&
+    referralCode &&
+    referralCode !== previouslyUsedReferralCode
+  ) {
+    throw new Error(lockedReferralCodeMessage);
+  }
+  const effectiveReferralCode = previouslyUsedReferralCode || referralCode;
+  if (effectiveReferralCode) {
+    if (
+      !previouslyUsedReferralCode &&
+      effectiveReferralCode === user.profile?.referralCode
+    ) {
       throw new Error("You cannot use your own referral code");
     }
     const referrer = await prisma.profile.findFirst({
       where: {
-        referralCode,
-        user: { status: "active" },
+        referralCode: effectiveReferralCode,
+        ...(!previouslyUsedReferralCode && { user: { status: "active" } }),
       },
     });
     if (!referrer) {
       throw new Error("Referral code was not found");
     }
-    if (await hasReciprocalReferral(userId, referrer.userId)) {
+    if (
+      !previouslyUsedReferralCode &&
+      (await hasReciprocalReferral(userId, referrer.userId))
+    ) {
       throw new Error(reciprocalReferralMessage);
     }
-    referralCodeUsed = referralCode;
+    referralCodeUsed = effectiveReferralCode;
     referralDiscount = tier.boxes * 5;
   }
 
@@ -623,6 +693,7 @@ export const createOrder = async (userId, input) => {
           throw new Error("You do not have enough referral points");
         }
       }
+      await lockReferralCodeForOrder(transaction, userId, referralCodeUsed);
 
       return transaction.order.create({
         data: {
@@ -773,6 +844,11 @@ const createPayuOrderFromAttempt = async (attempt, transactionId) => {
         throw new Error("The payment succeeded, but the reserved coupon is no longer available.");
       }
     }
+    await lockReferralCodeForOrder(
+      transaction,
+      currentAttempt.userId,
+      details.referralCodeUsed || null,
+    );
 
     const order = await transaction.order.create({
       data: {

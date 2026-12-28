@@ -195,6 +195,7 @@ const OrdersPage = () => {
   const [catalog, setCatalog] = useState([]);
   const [orders, setOrders] = useState([]);
   const [referralCode, setReferralCode] = useState("");
+  const [referralCodeOwnerName, setReferralCodeOwnerName] = useState("");
   const [validatedReferralCode, setValidatedReferralCode] = useState("");
   const [redeemPoints, setRedeemPoints] = useState("");
   const [selectedProductId, setSelectedProductId] = useState("");
@@ -259,6 +260,35 @@ const OrdersPage = () => {
       );
     }
     setUser(account);
+    if (
+      account.profile?.referralCodeUsedForOrder &&
+      account.profile.referredByCode
+    ) {
+      const savedReferralCode = account.profile.referredByCode.toUpperCase();
+      setReferralCode(savedReferralCode);
+      setValidatedReferralCode(savedReferralCode);
+      try {
+        const referralDetails = await requestPortalJson(
+          "/api/orders/validate-referral",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ referralCode: savedReferralCode }),
+          },
+        );
+        if (referralDetails.valid && typeof referralDetails.referrerName === "string") {
+          setReferralCodeOwnerName(referralDetails.referrerName);
+        }
+      } catch (referralError) {
+        setFieldErrors((current) => ({
+          ...current,
+          referralCode: getPortalErrorMessage(
+            referralError,
+            "We couldn’t load the referral code owner.",
+          ),
+        }));
+      }
+    }
     setCatalog(availableProducts);
     setOrders(orderHistory);
     setPaymentConfig(paymentOptions);
@@ -321,7 +351,10 @@ const OrdersPage = () => {
             if (typeof draft.selectedBoxes === "string") {
               setSelectedBoxes(draft.selectedBoxes);
             }
-            if (typeof draft.referralCode === "string") {
+            if (
+              !account.profile?.referralCodeUsedForOrder &&
+              typeof draft.referralCode === "string"
+            ) {
               setReferralCode(draft.referralCode);
             }
             if (typeof draft.redeemPoints === "string") {
@@ -1204,8 +1237,10 @@ const OrdersPage = () => {
                       <input
                         type="text"
                         value={referralCode}
+                        readOnly={Boolean(user?.profile?.referralCodeUsedForOrder)}
                         onChange={(event) => {
                           setReferralCode(event.target.value.toUpperCase());
+                          setReferralCodeOwnerName("");
                           setValidatedReferralCode("");
                           setFieldErrors((current) => ({
                             ...current,
@@ -1231,11 +1266,17 @@ const OrdersPage = () => {
                             );
                             if (result.valid) {
                               setValidatedReferralCode(code);
+                              setReferralCodeOwnerName(
+                                typeof result.referrerName === "string"
+                                  ? result.referrerName
+                                  : "",
+                              );
                               setFieldErrors((current) => ({
                                 ...current,
                                 referralCode: undefined,
                               }));
                             } else {
+                              setReferralCodeOwnerName("");
                               setValidatedReferralCode("");
                               setFieldErrors((current) => ({
                                 ...current,
@@ -1243,6 +1284,7 @@ const OrdersPage = () => {
                               }));
                             }
                           } catch (validationError) {
+                            setReferralCodeOwnerName("");
                             setValidatedReferralCode("");
                             setFieldErrors((current) => ({
                               ...current,
@@ -1257,6 +1299,14 @@ const OrdersPage = () => {
                         placeholder="Enter referral code"
                         className={`${inputClass} mt-2`}
                       />
+                      {user?.profile?.referralCodeUsedForOrder && (
+                        <p className="mt-2 text-sm font-normal leading-5 normal-case tracking-normal text-araina-black/60">
+                          Referral code owner:{" "}
+                          <span className="font-medium text-araina-black">
+                            {referralCodeOwnerName || "Araina member"}
+                          </span>
+                        </p>
+                      )}
                       {fieldErrors.referralCode && (
                         <p className="mt-1 text-[11px] normal-case tracking-normal text-red-600">
                           {fieldErrors.referralCode}
