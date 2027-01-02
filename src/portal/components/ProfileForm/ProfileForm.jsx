@@ -66,6 +66,30 @@ const fieldMaxLengths = {
   pinCode: 6,
 };
 
+const profileSaveRetryDelays = [500, 1500];
+
+const saveProfileWithRetry = async (body) => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await requestPortalJson("/api/auth/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body,
+      });
+    } catch (error) {
+      const isTransient =
+        error instanceof TypeError ||
+        [500, 502, 503, 504].includes(error?.status);
+      if (!isTransient || attempt >= profileSaveRetryDelays.length) {
+        throw error;
+      }
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, profileSaveRetryDelays[attempt]),
+      );
+    }
+  }
+};
+
 const ProfileForm = ({ mode = "create", children }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -198,10 +222,8 @@ const ProfileForm = ({ mode = "create", children }) => {
 
     setIsSaving(true);
     try {
-      await requestPortalJson("/api/auth/profile", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      await saveProfileWithRetry(
+        JSON.stringify({
           fullName: form.fullName.trim(),
           alternateMobile: form.alternateMobile.trim(),
           address: {
@@ -217,7 +239,7 @@ const ProfileForm = ({ mode = "create", children }) => {
             pinCode: form.pinCode.trim(),
           },
         }),
-      });
+      );
 
       if (isEditing) {
         setSuccess("Your profile and address have been updated.");

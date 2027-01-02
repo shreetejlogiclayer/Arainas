@@ -138,7 +138,7 @@ Expected response:
 ### Authentication Routes
 
 - `POST /api/auth/register/request-otp` - Send a 6-digit registration OTP to an unused mobile number; OTPs expire after 5 minutes and can be resent after 1 minute
-- `POST /api/auth/register/verify-otp` - Verify the OTP, create the account, and start a session
+- `POST /api/auth/register/verify-otp` - Verify the OTP, create the account, and start a session. Profile completion happens afterward; incomplete accounts remain available for login and are included in the admin member list.
 - `POST /api/auth/login/request-otp` - Send a 6-digit login OTP to the registered mobile number; OTPs expire after 5 minutes and can be resent after 1 minute
 - `POST /api/auth/login/verify-otp` - Verify the OTP and create a login session
 - `POST /api/auth/logout` - Logout

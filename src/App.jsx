@@ -71,7 +71,11 @@ class AppErrorBoundary extends Component {
           </p>
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={() => {
+              const retryUrl = new URL(window.location.href);
+              retryUrl.searchParams.set("_reload", String(Date.now()));
+              window.location.replace(retryUrl.href);
+            }}
             className="mt-6 rounded-lg bg-araina-pink px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white"
           >
             Reload page

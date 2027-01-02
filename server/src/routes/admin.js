@@ -14,21 +14,8 @@ const orderStatuses = ["pending", "processing", "shipped", "delivered", "cancell
 const paymentStatuses = ["not_configured", "pending", "success", "failed"];
 const pricingAdminEmails = new Set(["rohini.dixit@arainas.com", "yogendra.dixit@arainas.com"]);
 const orderDeletionAdminEmails = new Set(["rohini.dixit@arainas.com", "yogendra.dixit@arainas.com"]);
-const completedMemberWhere = {
+const memberWhere = {
   role: { notIn: ["admin", "manager"] },
-  profile: { is: { fullName: { not: "" } } },
-  addresses: {
-    some: {
-      isDefault: true,
-      houseNumber: { not: "" },
-      street: { not: "" },
-      area: { not: "" },
-      city: { not: "" },
-      district: { not: "" },
-      state: { not: "" },
-      pinCode: { not: "" },
-    },
-  },
 };
 const addressSelect = {
   houseNumber: true,
@@ -248,8 +235,8 @@ router.get("/overview", async (req, res) => {
   try {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const [members, activeMembers, orders, newlyReceived, grouped] = await Promise.all([
-      prisma.user.count({ where: completedMemberWhere }),
-      prisma.user.count({ where: { ...completedMemberWhere, status: "active" } }),
+      prisma.user.count({ where: memberWhere }),
+      prisma.user.count({ where: { ...memberWhere, status: "active" } }),
       prisma.order.count(),
       prisma.order.count({ where: { orderStatus: "pending", createdAt: { gte: since } } }),
       prisma.order.groupBy({ by: ["orderStatus"], _count: { _all: true } }),
@@ -273,7 +260,7 @@ router.get("/members", async (req, res) => {
   if (!pagination) return res.status(400).json({ error: { message: "Invalid page or page size." } });
   const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
   const where = {
-    ...completedMemberWhere,
+    ...memberWhere,
     ...(search ? {
       OR: [
         { mobile: { contains: search } },
